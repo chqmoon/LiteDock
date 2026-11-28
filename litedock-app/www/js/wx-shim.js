@@ -9,7 +9,7 @@
 
   var LD = global.LD = global.LD || {};
   LD.APP_NAME = 'LiteDock';
-  LD.APP_VERSION = '1.0.28';
+  LD.APP_VERSION = '1.0.29';
 
   /* 1.0.9：长按复制不再叠加两个「已复制」提示。
      ★ 取证（用户 1.0.8 真机截图）：绿色方块「已复制」= APP 的 #ld-toast.ok
@@ -703,7 +703,7 @@
          已为 true，onLoad 不再跑，data.id 仍是第一次点开的那个容器。 */
       delete pageInstances[name];
       stack.push({ name: name, options: options || {} });
-      /* 1.0.28：进下级页压一条 history，安卓返回手势 / 物理键才能触发
+      /* 1.0.29：进下级页压一条 history，安卓返回手势 / 物理键才能触发
          popstate 并映射到页面栈返回，而不是直接退出 APP。 */
       if (typeof pushNavEntry === 'function') pushNavEntry();
     } else { stack = []; currentTab = name; navHistoryDepth = 0; }
@@ -732,14 +732,40 @@
 
   function switchTab(url) { show(nameFromUrl(url), {}, false); }
   function navigateTo(url) { show(nameFromUrl(url), parseUrl(url), true); }
-  /* 1.0.28 返回手势：suppressPop 用来区分「点按钮导致的 history.back」与
-     「系统手势触发的 popstate」，避免一次返回退两层。var 提升保证下方
-     navigateBack 在脚本加载完成后访问时已初始化。 */
+  /* 1.0.29 返回模型（在 1.0.28 页面栈返回基础上加「根守卫 + 双击退出」）：
+     suppressPop 区分「点按钮导致的 history.back」与「系统手势 popstate」，避免双退。
+     1.0.28 的缺陷：进入下级页才 pushState，首页时 history 无占位——安卓系统返回
+     直接 finish Activity，JS 收不到 popstate，既无法做「再按一次退出」也无法
+     拦截误触。1.0.29 在首页压一条根守卫（ldRootGuard），让所有系统返回先到 popstate：
+       · 有下级页 → 页面栈返回（跟手：先切 DOM，onShow 刷新错开一帧，见 navigateBack）
+       · 已在首页 → 双击退出：3 秒内第二次返回才 App.exitApp()，第一次弹提示
+     var 提升保证下方 navigateBack 在脚本加载完成后访问时已初始化。 */
   var suppressPop = false;
-  var navHistoryDepth = 0;   /* 当前压入的历史占位数（进下级页 +1，返回 -1） */
+  var navHistoryDepth = 0;   /* 下级页历史占位数（进下级页 +1，返回 -1） */
+  var rootGuarded = false;   /* 首页根守卫是否已就位 */
+  var lastBackAt = 0;        /* 首页上一次返回手势时间（双击退出判定） */
+  var BACK_EXIT_MS = 3000;   /* 「再按一次退出」窗口，与提示 duration 一致 */
   function pushNavEntry() {
     navHistoryDepth++;
     try { history.pushState({ ldNavDepth: navHistoryDepth }, ''); } catch (e) {}
+  }
+  function ensureRootGuard() {
+    if (rootGuarded) return;
+    try { history.pushState({ ldRootGuard: 1 }, ''); rootGuarded = true; } catch (e) {}
+  }
+  function exitApp() {
+    try {
+      var C = global.Capacitor;
+      if (C && C.Plugins && C.Plugins.App && C.Plugins.App.exitApp) {
+        C.Plugins.App.exitApp(); return;
+      }
+    } catch (e) {}
+    /* 浏览器预览 / 无原生插件兜底：尽力关闭窗口，不抛错 */
+    try { global.close(); } catch (e) {}
+  }
+  function showExitHint() {
+    lastBackAt = Date.now();
+    toast({ title: '再按一次退出', duration: BACK_EXIT_MS });
   }
   function navigateBack(opt) {
     if (!stack.length) { if (opt && opt.fail) opt.fail(); return; }
@@ -755,30 +781,44 @@
     }
     renderCurrent();
     var cp = currentPage();
-    fireLifecycle(cp.name, 'onShow');
+    /* 1.0.29 跟手优化：页面 DOM 先切（上面的 renderCurrent 同步完成），
+       onShow 里的 load()/loadBackups() 会发网络请求并二次 morph —— 错开一帧，
+       返回动画不等数据刷新，主观延迟明显降低。onLoad 仍在 show() 里同步触发。 */
+    if (global.requestAnimationFrame) {
+      global.requestAnimationFrame(function () { fireLifecycle(cp.name, 'onShow'); });
+    } else {
+      setTimeout(function () { fireLifecycle(cp.name, 'onShow'); }, 0);
+    }
   }
   LD.switchTab = switchTab;
   LD.navigateTo = navigateTo;
   LD.navigateBack = navigateBack;
 
-  /* 1.0.28：安卓返回手势 / 物理键 → 页面栈返回。
+  /* 1.0.29：安卓返回手势 / 物理键 → 页面栈返回。
      Capacitor 6 的 BridgeActivity 不再处理 onBackPressed，系统返回会直接退出
      Activity；边缘侧滑手势同样如此。用 history.pushState 占位 + popstate 拦截：
      · navigateTo 时 pushState，popstate 时同步回退页面栈（不刷新、不改 data）；
      · 栈空时（已在首页 tab）history 里没有占位，系统返回照常退出 APP；
      · 左上角按钮继续走 navigateBack，两条路径行为一致。
      纯 JS、不动原生层，浏览器预览与 CDP 事件链可直接回放。 */
-  LD._navHistory = { depth: function () { return navHistoryDepth; } };
+  LD._navHistory = { depth: function () { return navHistoryDepth; }, guarded: function () { return rootGuarded; } };
+  LD._backExit = { lastAt: function () { return lastBackAt; }, windowMs: BACK_EXIT_MS };
   if (typeof window !== 'undefined') {
     window.addEventListener('popstate', function () {
       /* 点按钮返回引发的 history.back 会派发一次 popstate，抑制掉，避免双退 */
       if (suppressPop) { suppressPop = false; return; }
-      /* 系统返回手势 / 物理键：历史指针已回退一格，同步页面栈即可。
-         栈空说明已在首页 tab，交给系统默认行为退出 APP。 */
+      /* 有下级页占位：历史指针已回退一格，同步页面栈返回 */
       if (navHistoryDepth > 0) navHistoryDepth--;
       if (stack.length > 0) {
         navigateBack({ fromPopstate: true, fail: function () { switchTab('/pages/index/index'); } });
+        return;
       }
+      /* 已在首个页面（消费根守卫）：双击退出。
+         ★ 重压根守卫，保证下次系统返回仍能被拦截（否则 history 见底直接退出）。 */
+      ensureRootGuard();
+      var now = Date.now();
+      if (lastBackAt && (now - lastBackAt) < BACK_EXIT_MS) exitApp();
+      else showExitHint();
     });
   }
 
@@ -843,6 +883,7 @@
   LD.start = function () {
     getApp();                       // 触发 onLaunch / ensureDefaults
     show('index', {}, false);
+    ensureRootGuard();             /* 1.0.29：首页根守卫，系统返回先到 popstate 而非直接退出 */
     LD.applyCompact();             /* 1.0.11：按已存偏好挂 .ld-compact（默认关） */
 
     /* tabBar */

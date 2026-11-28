@@ -53,7 +53,7 @@
 - **面板会保护自己**：识别运行自身的容器，禁止从界面停止 / 重启 / 升级自己，避免把自己关在门外。
 - **日志不用来回点**：Web 日志弹窗与 APP 详情页每 5 秒自动刷新，可随时暂停。
 - **APP 能自己更新**：在「关于 → APP 更新」检查新版，下载后用 Release 提供的 SHA-256 校验值核对，再交给系统安装器，不替你静默装包。
-- **手机返回手势可用**：安卓边缘侧滑 / 物理返回键等同左上角返回，逐级退回而不误退出 APP。
+- **手机返回手势顺手**：安卓边缘侧滑 / 物理返回键等同左上角返回，逐级退回；返回时页面先切、数据刷新错开一帧，减少卡顿感。在首页再按返回会提示「再按一次退出」，3 秒内第二次才真正退出，避免误触。
 - **内外网链接按视图隔离**：反代访问时只显示你配的外网地址，不会露出打不开的内网 IP:端口。
 
 ### 工作原理
@@ -117,7 +117,7 @@ services:
 
 ### 2. 安卓 APP
 
-当前安卓版本：**1.0.28**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.28/LiteDock-App-1.0.28.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
+当前安卓版本：**1.0.29**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.29/LiteDock-App-1.0.29.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
 
 APP 内「关于 → APP 更新」可检查新版本：发现新版后点「下载并安装」，APK 从 GitHub Releases 下载并用该 Release 提供的 SHA-256 摘要核对，确认一致才交给系统安装器。启动时也会每天在后台检查一次，只在关于页显示提示，不弹窗打扰。
 

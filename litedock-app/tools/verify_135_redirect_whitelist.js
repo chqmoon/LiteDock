@@ -1,4 +1,4 @@
-/* APP 1.0.28 自更新重定向白名单回放验证
+/* APP 1.0.29 自更新重定向白名单回放验证
    从 LiteDockHttp.java 源码解析白名单，回放 isSafeApkUrl 判定：
    ① GitHub 当前真实 CDN (release-assets) 必须放行
    ② 伪造/相似域名、非 HTTPS、跨项目路径必须拒绝
@@ -23,7 +23,7 @@ const cdnHosts = blockM ? Array.from(blockM[1].matchAll(/"([^"]+)"/g), m => m[1]
 const APK_HOST = hostM ? hostM[1] : '<missing>';
 const APK_PATH_PREFIX = prefixM ? prefixM[1] : '<missing>';
 
-console.log('=== APP 1.0.28 自更新重定向白名单回放 ===\n');
+console.log('=== APP 1.0.29 自更新重定向白名单回放 ===\n');
 console.log('  源码白名单 CDN: ' + cdnHosts.join(', '));
 ok('① 源码可解析出 APK_HOST / PATH_PREFIX / CDN 数组',
   APK_HOST === 'github.com' && APK_PATH_PREFIX.indexOf('/releases/download/') > 0 && cdnHosts.length >= 3);
@@ -44,7 +44,7 @@ function check(name, url, expect) {
 }
 
 console.log('\n--- ② GitHub 当前真实跳转链 ---');
-check('② 发布页直链', 'https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.28/LiteDock-App-1.0.28.apk', true);
+check('② 发布页直链', 'https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.29/LiteDock-App-1.0.29.apk', true);
 check('② 当前 CDN release-assets（带签名 query）',
   'https://release-assets.githubusercontent.com/github-production-release-asset/1465194572/abc?sp=r&sv=2018-11-09&sig=deadbeef', true);
 check('② 旧 CDN objects', 'https://objects.githubusercontent.com/github-production-release-asset/123/abc?sig=x', true);
@@ -52,7 +52,7 @@ check('② 备用 CDN github-releases', 'https://github-releases.githubuserconte
 check('② CDN 域名大小写变体', 'https://RELEASE-ASSETS.GITHUBUSERCONTENT.COM/path/abc?sig=x', true);
 
 console.log('\n--- ③ 攻击与误配 Url 必须拒绝 ---');
-check('③ 任意外部域名', 'https://evil.example.com/LiteDock-App-1.0.28.apk', false);
+check('③ 任意外部域名', 'https://evil.example.com/LiteDock-App-1.0.29.apk', false);
 check('③ 后缀伪装域名', 'https://release-assets.githubusercontent.com.evil.com/path/abc', false);
 check('③ 前缀伪装域名', 'https://evil-release-assets.githubusercontent.com/path/abc', false);
 check('③ 其它 githubusercontent 子域', 'https://raw.githubusercontent.com/chqmoon/LiteDock/main/README.md', false);
