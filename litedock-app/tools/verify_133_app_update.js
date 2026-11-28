@@ -1,4 +1,4 @@
-/* APP 1.0.26 自更新专项验证
+/* APP 1.0.27 自更新专项验证
    ① 静态：原生插件白名单/严格 TLS/SHA-256、Manifest 权限、版本号
    ② 浏览器：关于页渲染 APP 更新卡片、检查/安装按钮事件链
    ③ 逻辑：版本比较、摘要解析、静默标记持久化
@@ -17,7 +17,7 @@ function ok(name, cond, extra) {
 }
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 
-console.log('=== APP 1.0.26 自更新专项 ===\n');
+console.log('=== APP 1.0.27 自更新专项 ===\n');
 console.log('--- ① 静态安全与版本 ---');
 const java = read(path.join(APP, 'android-config', 'LiteDockHttp.java'));
 const manifestPath = process.env.LD_ANDROID
@@ -33,8 +33,8 @@ const build = read(path.join(__dirname, 'build_bundle.py'));
 const apiSrc = read(path.join(WS, 'litedock-miniprogram', 'utils', 'api.js'));
 const aboutSrc = read(path.join(WS, 'litedock-miniprogram', 'pages', 'about', 'about.js'));
 
-ok('① 版本号 1.0.26 / versionCode 27',
-  /LD\.APP_VERSION = '1\.0\.26'/.test(shim) && /APP_VERSION = "1\.0\.26"/.test(cfg) && /VERSION_CODE = 27/.test(cfg));
+ok('① 版本号 1.0.27 / versionCode 28',
+  /LD\.APP_VERSION = '1\.0\.27'/.test(shim) && /APP_VERSION = "1\.0\.27"/.test(cfg) && /VERSION_CODE = 28/.test(cfg));
 ok('① Manifest 有 REQUEST_INSTALL_PACKAGES', /REQUEST_INSTALL_PACKAGES/.test(manifest));
 ok('① Manifest APK mime 可见性', /application\/vnd\.android\.package-archive/.test(manifest));
 ok('① Manifest 只有一个 queries 根块', (manifest.match(/<queries>/g) || []).length === 1);
@@ -106,7 +106,7 @@ async function browserCheck() {
     await send('Emulation.setDeviceMetricsOverride', { width: 430, height: 900, deviceScaleFactor: 1, mobile: false });
     await send('Page.navigate', { url: URL });
     await sleep(2600);
-    ok('② shim 加载且版本 = 1.0.26', await evalJs("String(window.LD && window.LD.APP_VERSION)") === '1.0.26');
+    ok('② shim 加载且版本 = 1.0.27', await evalJs("String(window.LD && window.LD.APP_VERSION)") === '1.0.27');
 
     // 切到关于页：走 shim 的真实导航事件链（tabBar 或 setData 路由均可）
     const nav = await evalJs(`(function(){

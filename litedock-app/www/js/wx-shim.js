@@ -9,7 +9,7 @@
 
   var LD = global.LD = global.LD || {};
   LD.APP_NAME = 'LiteDock';
-  LD.APP_VERSION = '1.0.26';
+  LD.APP_VERSION = '1.0.27';
 
   /* 1.0.9：长按复制不再叠加两个「已复制」提示。
      ★ 取证（用户 1.0.8 真机截图）：绿色方块「已复制」= APP 的 #ld-toast.ok
@@ -703,7 +703,10 @@
          已为 true，onLoad 不再跑，data.id 仍是第一次点开的那个容器。 */
       delete pageInstances[name];
       stack.push({ name: name, options: options || {} });
-    } else { stack = []; currentTab = name; }
+      /* 1.0.27：进下级页压一条 history，安卓返回手势 / 物理键才能触发
+         popstate 并映射到页面栈返回，而不是直接退出 APP。 */
+      if (typeof pushNavEntry === 'function') pushNavEntry();
+    } else { stack = []; currentTab = name; navHistoryDepth = 0; }
     if (LD.navTitles) delete LD.navTitles[name];
     fireLifecycle(name, 'onLoad', options);
     renderCurrent();
@@ -729,16 +732,55 @@
 
   function switchTab(url) { show(nameFromUrl(url), {}, false); }
   function navigateTo(url) { show(nameFromUrl(url), parseUrl(url), true); }
+  /* 1.0.27 返回手势：suppressPop 用来区分「点按钮导致的 history.back」与
+     「系统手势触发的 popstate」，避免一次返回退两层。var 提升保证下方
+     navigateBack 在脚本加载完成后访问时已初始化。 */
+  var suppressPop = false;
+  var navHistoryDepth = 0;   /* 当前压入的历史占位数（进下级页 +1，返回 -1） */
+  function pushNavEntry() {
+    navHistoryDepth++;
+    try { history.pushState({ ldNavDepth: navHistoryDepth }, ''); } catch (e) {}
+  }
   function navigateBack(opt) {
     if (!stack.length) { if (opt && opt.fail) opt.fail(); return; }
     stack.pop();
-    var cp = currentPage();
+    /* 非 popstate 触发（左上角按钮 / 业务 wx.navigateBack）时同步 history：
+       回退一格并抑制随后的 popstate；兜底 600ms 清标志，防个别 ROM 不派发
+       popstate 导致后续系统返回被吞。popstate 触发的返回不再调 back。 */
+    if (navHistoryDepth > 0 && !(opt && opt.fromPopstate)) {
+      navHistoryDepth--;
+      suppressPop = true;
+      try { history.back(); } catch (e) { suppressPop = false; }
+      setTimeout(function () { suppressPop = false; }, 600);
+    }
     renderCurrent();
+    var cp = currentPage();
     fireLifecycle(cp.name, 'onShow');
   }
   LD.switchTab = switchTab;
   LD.navigateTo = navigateTo;
   LD.navigateBack = navigateBack;
+
+  /* 1.0.27：安卓返回手势 / 物理键 → 页面栈返回。
+     Capacitor 6 的 BridgeActivity 不再处理 onBackPressed，系统返回会直接退出
+     Activity；边缘侧滑手势同样如此。用 history.pushState 占位 + popstate 拦截：
+     · navigateTo 时 pushState，popstate 时同步回退页面栈（不刷新、不改 data）；
+     · 栈空时（已在首页 tab）history 里没有占位，系统返回照常退出 APP；
+     · 左上角按钮继续走 navigateBack，两条路径行为一致。
+     纯 JS、不动原生层，浏览器预览与 CDP 事件链可直接回放。 */
+  LD._navHistory = { depth: function () { return navHistoryDepth; } };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('popstate', function () {
+      /* 点按钮返回引发的 history.back 会派发一次 popstate，抑制掉，避免双退 */
+      if (suppressPop) { suppressPop = false; return; }
+      /* 系统返回手势 / 物理键：历史指针已回退一格，同步页面栈即可。
+         栈空说明已在首页 tab，交给系统默认行为退出 APP。 */
+      if (navHistoryDepth > 0) navHistoryDepth--;
+      if (stack.length > 0) {
+        navigateBack({ fromPopstate: true, fail: function () { switchTab('/pages/index/index'); } });
+      }
+    });
+  }
 
   /* ============ 5. wx.* 兼容实现 ============ */
   var wx = {

@@ -110,40 +110,44 @@ _APP_CHIPS_OLD = """function chipsOf(list, cfg, nasHost, isProxy) {
 }"""
 
 _APP_CHIPS_NEW = """function chipsOf(list, cfg, nasHost, isProxy) {
-  /* APP 1.0.8：反代连接下两个独立开关，互不干扰；局域网直连时两项都不生效。
-     A「外网显示已配反代的服务」→ 自定义访问链接（linksWan 优先、回退 links）
+  /* APP 1.0.27：反代连接下两个独立开关，互不干扰；局域网直连时两项都不生效。
+     A「外网显示已配反代的服务」→ 只显示 linksWan（外网地址）
      B「外网也显示容器端口」    → NAS 内网端口映射
-     默认 A 开 / B 关，与 1.0.7 的表现一致；小程序源码零改动。 */
+     ★ 1.0.27 修 BUG：旧版 A 开关下 isProxy 时用 (wanLink || lanLink)，
+       只配了内网地址的用户在反代访问时会看到打不开的内网 IP:端口。
+       现在内外网地址严格隔离：外网视图只用 linksWan，没配就不显示。 */
   const pref = (typeof window !== 'undefined' && window.LD && window.LD.appLinkPrefs)
     ? window.LD.appLinkPrefs() : { wan: true, ports: false };
   const showCustom = isProxy ? pref.wan : true;
   const showPorts = isProxy ? pref.ports : true;
   const out = [];
   const seen = {};
+  /* 与 Web 1.0.15 preferChip 对齐：URL 已被占用时，信息更丰富的
+     「host · 端口」标签要能顶替先入的自定义短标签，而不是被永久吞掉。 */
+  function addChip(key, html, prefer) {
+    if (!key) return;
+    if (seen[key] !== undefined) {
+      if (prefer) out[seen[key]] = html;
+      return;
+    }
+    seen[key] = out.length;
+    out.push(html);
+  }
   list.forEach((c) => {
     const lanLink = normLink((cfg.links || {})[c.name]);
     const wanLink = normLink((cfg.linksWan || {})[c.name]);
-    const custom = showCustom ? (isProxy ? (wanLink || lanLink) : lanLink) : '';
-    if (custom && !seen[custom]) {
-      seen[custom] = 1;
-      out.push({ label: shortLabel(custom), url: custom, custom: true });
-    }
+    const custom = showCustom ? (isProxy ? wanLink : lanLink) : '';
+    if (custom) addChip(custom, { label: shortLabel(custom), url: custom, custom: true }, false);
     if (!showPorts) return;
     (c.ports || []).forEach((p) => {
       const u = portUrl(p.host, cfg, nasHost);
-      if (!seen[u]) {
-        seen[u] = 1;
-        out.push({ label: String(p.host) + '→' + String(p.container), url: u, custom: false, state: c.state });
-      }
+      addChip(u, { label: String(p.host) + '→' + String(p.container), url: u, custom: false, state: c.state }, false);
     });
     const isHost = c.networkMode === 'host';
     if (!(c.ports || []).length && isHost) {
       (c.exposedPorts || []).forEach((p) => {
         const u = portUrl(p, cfg, nasHost);
-        if (!seen[u]) {
-          seen[u] = 1;
-          out.push({ label: 'host · ' + String(p), url: u, custom: false, state: c.state });
-        }
+        addChip(u, { label: 'host · ' + String(p), url: u, custom: false, state: c.state }, true);
       });
     }
   });

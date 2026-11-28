@@ -168,10 +168,13 @@
     var h = (location.hostname || "").toLowerCase();
     return !!h && h !== "localhost" && !/^\d{1,3}(\.\d{1,3}){3}$/.test(h);
   }
-  /* 外网视图优先取「外网地址」，没填则沿用内网地址；内网视图只用内网地址 */
+  /* 1.0.32：外网视图只取「外网地址」，不再回退内网地址。
+     旧版 wan[name] || lan[name] 会在反代访问时把内网 IP:端口显示出来，
+     而手机在外网根本打不开这个地址（用户实测 BUG）。内外网地址按视图严格隔离：
+     没配外网地址就是没有链接；要显示请到「设置 → 快捷访问 → 外网」补上。 */
   function linkFor(name) {
     var lan = state.config.links || {}, wan = state.config.linksWan || {};
-    return isWanView() ? (wan[name] || lan[name] || "") : (lan[name] || "");
+    return isWanView() ? (wan[name] || "") : (lan[name] || "");
   }
   function normLink(u) {
     u = String(u == null ? "" : u).trim();

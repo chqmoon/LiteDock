@@ -253,7 +253,7 @@ ok('自定义链接支持相对路径（APP 会拼上当前反代地址，含 :1
 section('1.0.3 四项修复（源码静态断言）');
 const shimSrc = fs.readFileSync(path.join(ROOT, 'js', 'wx-shim.js'), 'utf8');
 const javaSrc = fs.readFileSync(path.join(__dirname, '..', 'android-config', 'LiteDockHttp.java'), 'utf8');
-ok('APP 版本已升到 1.0.24', /LD\.APP_VERSION = '1\.0\.24'/.test(shimSrc));
+ok('APP 版本已升到 1.0.27', /LD\.APP_VERSION = '1\.0\.27'/.test(shimSrc));
 ok('① 详情：navigateTo 时重置页面实例，让 onLoad(options) 每次重跑',
    /delete pageInstances\[name\]/.test(shimSrc) &&
    /navigateTo 每次都创建新的页面实例/.test(shimSrc));
@@ -315,9 +315,9 @@ ok('⑧ document 捕获阶段兜底触摸结束事件',
 ok('⑨ 真机 CDP 触摸回放（verify_touch.js）覆盖长按双复制 / 打断 / 停止态',
    fs.existsSync(path.join(__dirname, 'verify_touch.js')) &&
    /Input\.dispatchTouchEvent/.test(fs.readFileSync(path.join(__dirname, 'verify_touch.js'), 'utf8')));
-ok('⑩ 版本号与构建产物同步（versionCode 25 / APK 1.0.24）',
-   /APP_VERSION = "1\.0\.26"/.test(pyCfg) && /VERSION_CODE = 27/.test(pyCfg) &&
-   /LiteDock-App-1\.0\.24\.apk/.test(pyBuild));
+ok('⑩ 版本号与构建产物同步（versionCode 28 / APK 1.0.27）',
+   /APP_VERSION = "1\.0\.27"/.test(pyCfg) && /VERSION_CODE = 28/.test(pyCfg) &&
+   /LiteDock-App-1\.0\.27\.apk/.test(pyBuild));
 
 
 section('1.0.8 双开关解耦：外网链接 / 容器端口各自独立');
@@ -529,10 +529,10 @@ ok('② 长按成功只让被长按的 chip 闪绿色描边（flashCopied）',
 ok('③ 反馈是 CSS 动画 + animationend 自清，函数内零悬挂定时器',
    flashBody.length > 100 && !/setTimeout/.test(flashBody) && /animationend/.test(flashBody) &&
    /@keyframes ld-link-copied-flash/.test(shellCss) && /ld-link-copied/.test(shellCss));
-ok('④ 版本同步 1.0.24 / versionCode 25 / 构建产物 1.0.24',
-   /LD\.APP_VERSION = '1\.0\.24'/.test(shimSrc) &&
-   /APP_VERSION = "1\.0\.26"/.test(pyCfg) && /VERSION_CODE = 27/.test(pyCfg) &&
-   /LiteDock-App-1\.0\.24\.apk/.test(pyBuild));
+ok('④ 版本同步 1.0.27 / versionCode 28 / 构建产物 1.0.27',
+   /LD\.APP_VERSION = '1\.0\.27'/.test(shimSrc) &&
+   /APP_VERSION = "1\.0\.27"/.test(pyCfg) && /VERSION_CODE = 28/.test(pyCfg) &&
+   /LiteDock-App-1\.0\.27\.apk/.test(pyBuild));
 ok('⑤ CDP 真机回放覆盖「系统提示 + APP toast」双提示复现与修复后单提示断言',
    /sys-clip-toast/.test(touchSrc) && /__copiedVisible/.test(touchSrc) &&
    /屏幕同时有两个「已复制」/.test(touchSrc) && /屏幕只有 1 个「已复制」/.test(touchSrc) &&
@@ -630,9 +630,9 @@ ok('⑥ 新方法已打进 bundle.js（构建产物同步）',
    /backupDelete/.test(bundleSrc) && /getBackups/.test(bundleSrc));
 ok('⑦ shell.css 有项目批量按钮与备份列表样式（vw 坐标系）',
    /\.project-ops/.test(shellCss) && /\.bk-list/.test(shellCss) && /\.bk-kind/.test(shellCss));
-ok('⑧ APP 版本 1.0.24 / versionCode 25',
-   /LD\.APP_VERSION = '1\.0\.24'/.test(shimSrc) &&
-   /APP_VERSION = "1\.0\.26"/.test(pyCfg) && /VERSION_CODE = 27/.test(pyCfg));
+ok('⑧ APP 版本 1.0.27 / versionCode 28',
+   /LD\.APP_VERSION = '1\.0\.27'/.test(shimSrc) &&
+   /APP_VERSION = "1\.0\.27"/.test(pyCfg) && /VERSION_CODE = 28/.test(pyCfg));
 
 section('1.0.16 项目卡背景 + 详情页更新入口 + 静默刷新（APP 源码静态断言）');
 const modelSrc1016 = fs.readFileSync(path.join(__dirname, '..', '..', 'litedock-miniprogram', 'utils', 'model.js'), 'utf8');
