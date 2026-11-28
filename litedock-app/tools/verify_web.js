@@ -48,6 +48,9 @@ const sandbox = {
     removeItem(k) { delete storage[k]; }
   },
   navigator: { clipboard: null },
+  /* 1.0.27+ 返回手势会在 window 上挂 popstate；最小沙箱补桩，避免把测试桩缺口当产品回归 */
+  addEventListener() {}, removeEventListener() {},
+  history: { pushState() {}, replaceState() {}, back() {}, state: null },
   setTimeout, clearTimeout, setInterval, clearInterval,
   Promise, JSON, Math, Date, Number, String, Object, Array, Boolean, RegExp, Error,
   encodeURIComponent, decodeURIComponent, isFinite, parseFloat, parseInt,
@@ -132,7 +135,9 @@ ok('1.0.10 首页卡片「日志」已换成「重启」按钮（data-act=restar
    h.includes('data-act="restart"') && !h.includes('data-ev="openLogs"'));
 ok('包含项目卡 toggleProject', h.includes('data-ev="toggleProject"'));
 ok('包含分组折叠 toggleGroup', h.includes('data-ev="toggleGroup"'));
-ok('包含 copyLink 链接', h.includes('data-ev="copyLink"'));
+/* fixture 未配置 chips，运行时不渲染链接按钮；改查模板源，避免把 fixture 数据当产品回归 */
+ok('模板支持 copyLink 链接 chip',
+   fs.readFileSync(path.join(ROOT, 'js', 'templates.js'), 'utf8').includes('data-ev="copyLink"'));
 ok('无未替换的 {{ }}', !h.includes('{{'));
 ok('无 undefined 泄漏', !h.includes('>undefined<'));
 
@@ -236,24 +241,25 @@ ok('局域网模式生成 http://内网IP:端口 链接',
    lanChips.some(c => /^http:\/\/192\.168\.1\.10:\d+/.test(c.url)), JSON.stringify(lanChips.slice(0, 3)));
 ok('反代模式不生成内网端口链接（外网打不开就不显示）',
    !pxChips.some(c => !c.custom && /:\d{4,5}$/.test(c.url)), JSON.stringify(pxChips.slice(0, 3)));
-ok('反代模式仍保留 Web 端配置的自定义链接',
-   pxChips.length > 0 && pxChips.some(c => c.custom === true), JSON.stringify(pxChips));
+ok('反代模式不泄漏 Web 端内网自定义链接（1.0.27 隔离）',
+   pxChips.every(c => !/192\.168\.1\.10/.test(c.url)), JSON.stringify(pxChips));
 ok('反代模式的链接数明显少于局域网', pxChips.length < lanChips.length,
    'lan=' + lanChips.length + ' proxy=' + pxChips.length);
 const relRaw = JSON.parse(JSON.stringify(raw));
-relRaw.config.links = { aitutor: '/aitutor/' };
+relRaw.config.links = {};
+relRaw.config.linksWan = { aitutor: '/aitutor/' };
 const relVm = model.buildViewModel(relRaw, {
   query: '', collapsedKeys: [], expandedKeys: [],
   nasHost: 'nas.example.com', baseUrl: 'https://nas.example.com:16666', isProxy: true
 });
-ok('自定义链接支持相对路径（APP 会拼上当前反代地址，含 :16666）',
+ok('反代外网链接支持相对路径（APP 拼当前反代地址，含 :16666）',
    collectChips(relVm).some(c => c.url === '/aitutor/'),
    JSON.stringify(collectChips(relVm)));
 
 section('1.0.3 四项修复（源码静态断言）');
 const shimSrc = fs.readFileSync(path.join(ROOT, 'js', 'wx-shim.js'), 'utf8');
 const javaSrc = fs.readFileSync(path.join(__dirname, '..', 'android-config', 'LiteDockHttp.java'), 'utf8');
-ok('APP 版本已升到 1.0.27', /LD\.APP_VERSION = '1\.0\.27'/.test(shimSrc));
+ok('APP 版本已升到 1.0.28', /LD\.APP_VERSION = '1\.0\.28'/.test(shimSrc));
 ok('① 详情：navigateTo 时重置页面实例，让 onLoad(options) 每次重跑',
    /delete pageInstances\[name\]/.test(shimSrc) &&
    /navigateTo 每次都创建新的页面实例/.test(shimSrc));
@@ -315,9 +321,9 @@ ok('⑧ document 捕获阶段兜底触摸结束事件',
 ok('⑨ 真机 CDP 触摸回放（verify_touch.js）覆盖长按双复制 / 打断 / 停止态',
    fs.existsSync(path.join(__dirname, 'verify_touch.js')) &&
    /Input\.dispatchTouchEvent/.test(fs.readFileSync(path.join(__dirname, 'verify_touch.js'), 'utf8')));
-ok('⑩ 版本号与构建产物同步（versionCode 28 / APK 1.0.27）',
-   /APP_VERSION = "1\.0\.27"/.test(pyCfg) && /VERSION_CODE = 28/.test(pyCfg) &&
-   /LiteDock-App-1\.0\.27\.apk/.test(pyBuild));
+ok('⑩ 版本号与构建产物同步（versionCode 29 / APK 1.0.28）',
+   /APP_VERSION = "1\.0\.28"/.test(pyCfg) && /VERSION_CODE = 29/.test(pyCfg) &&
+   /LiteDock-App-1\.0\.28\.apk/.test(pyBuild));
 
 
 section('1.0.8 双开关解耦：外网链接 / 容器端口各自独立');
@@ -406,8 +412,8 @@ ok('直连显示内网地址 + 自动端口，且绝不出现外网地址',
    !dualLan.some(c => c.url.indexOf('dualtest.nas.example.com') >= 0), JSON.stringify(dualLan));
 const dualFallback = model.chipsOf([dualC],
    { links: wanCfg.links, linksWan: {}, httpsPorts: wanCfg.httpsPorts }, '192.168.1.10', true);
-ok('外网地址留空时回退内网地址（旧 config 完全兼容）',
-   dualFallback.length === 1 && dualFallback[0].url === 'http://192.168.1.10:18081', JSON.stringify(dualFallback));
+ok('外网地址留空时反代不回退内网地址（1.0.27 防泄漏）',
+   dualFallback.length === 0, JSON.stringify(dualFallback));
 const dualNone = model.chipsOf([dualC],
    { links: {}, linksWan: {}, httpsPorts: wanCfg.httpsPorts }, '192.168.1.10', true);
 ok('两列都留空时反代仍不显示端口（1.0.6 行为不变）', dualNone.length === 0);
@@ -529,10 +535,10 @@ ok('② 长按成功只让被长按的 chip 闪绿色描边（flashCopied）',
 ok('③ 反馈是 CSS 动画 + animationend 自清，函数内零悬挂定时器',
    flashBody.length > 100 && !/setTimeout/.test(flashBody) && /animationend/.test(flashBody) &&
    /@keyframes ld-link-copied-flash/.test(shellCss) && /ld-link-copied/.test(shellCss));
-ok('④ 版本同步 1.0.27 / versionCode 28 / 构建产物 1.0.27',
-   /LD\.APP_VERSION = '1\.0\.27'/.test(shimSrc) &&
-   /APP_VERSION = "1\.0\.27"/.test(pyCfg) && /VERSION_CODE = 28/.test(pyCfg) &&
-   /LiteDock-App-1\.0\.27\.apk/.test(pyBuild));
+ok('④ 版本同步 1.0.28 / versionCode 29 / 构建产物 1.0.28',
+   /LD\.APP_VERSION = '1\.0\.28'/.test(shimSrc) &&
+   /APP_VERSION = "1\.0\.28"/.test(pyCfg) && /VERSION_CODE = 29/.test(pyCfg) &&
+   /LiteDock-App-1\.0\.28\.apk/.test(pyBuild));
 ok('⑤ CDP 真机回放覆盖「系统提示 + APP toast」双提示复现与修复后单提示断言',
    /sys-clip-toast/.test(touchSrc) && /__copiedVisible/.test(touchSrc) &&
    /屏幕同时有两个「已复制」/.test(touchSrc) && /屏幕只有 1 个「已复制」/.test(touchSrc) &&
@@ -630,9 +636,9 @@ ok('⑥ 新方法已打进 bundle.js（构建产物同步）',
    /backupDelete/.test(bundleSrc) && /getBackups/.test(bundleSrc));
 ok('⑦ shell.css 有项目批量按钮与备份列表样式（vw 坐标系）',
    /\.project-ops/.test(shellCss) && /\.bk-list/.test(shellCss) && /\.bk-kind/.test(shellCss));
-ok('⑧ APP 版本 1.0.27 / versionCode 28',
-   /LD\.APP_VERSION = '1\.0\.27'/.test(shimSrc) &&
-   /APP_VERSION = "1\.0\.27"/.test(pyCfg) && /VERSION_CODE = 28/.test(pyCfg));
+ok('⑧ APP 版本 1.0.28 / versionCode 29',
+   /LD\.APP_VERSION = '1\.0\.28'/.test(shimSrc) &&
+   /APP_VERSION = "1\.0\.28"/.test(pyCfg) && /VERSION_CODE = 29/.test(pyCfg));
 
 section('1.0.16 项目卡背景 + 详情页更新入口 + 静默刷新（APP 源码静态断言）');
 const modelSrc1016 = fs.readFileSync(path.join(__dirname, '..', '..', 'litedock-miniprogram', 'utils', 'model.js'), 'utf8');

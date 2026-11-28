@@ -280,7 +280,13 @@ public class LiteDockHttp extends Plugin {
     private static final String API_PATH = "/repos/chqmoon/LiteDock/releases/latest";
     private static final String APK_HOST = "github.com";
     private static final String APK_PATH_PREFIX = "/chqmoon/LiteDock/releases/download/";
-    private static final String CDN_HOST = "objects.githubusercontent.com";
+    /* GitHub Release 资产下载会 302 到官方 CDN；2026-11 起主用 release-assets。
+       严格精确匹配（不做后缀/通配），旧域名与其它 githubusercontent 子域一律拒绝。 */
+    private static final String[] APK_CDN_HOSTS = {
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com",
+            "github-releases.githubusercontent.com"
+    };
 
     private static boolean isSafeUpdateApi(String url) {
         try {
@@ -291,12 +297,20 @@ public class LiteDockHttp extends Plugin {
         } catch (Exception e) { return false; }
     }
 
+    private static boolean isSafeCdnHost(String host) {
+        if (host == null) return false;
+        for (String h : APK_CDN_HOSTS) {
+            if (h.equalsIgnoreCase(host)) return true;
+        }
+        return false;
+    }
+
     private static boolean isSafeApkUrl(String url) {
         try {
             URL u = new URL(url);
             String host = u.getHost();
             if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
-            if (CDN_HOST.equalsIgnoreCase(host)) return true;
+            if (isSafeCdnHost(host)) return true;
             return APK_HOST.equalsIgnoreCase(host)
                     && (u.getPath() + "").startsWith(APK_PATH_PREFIX);
         } catch (Exception e) { return false; }

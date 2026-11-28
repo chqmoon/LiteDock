@@ -9,7 +9,7 @@
 
   var LD = global.LD = global.LD || {};
   LD.APP_NAME = 'LiteDock';
-  LD.APP_VERSION = '1.0.27';
+  LD.APP_VERSION = '1.0.28';
 
   /* 1.0.9：长按复制不再叠加两个「已复制」提示。
      ★ 取证（用户 1.0.8 真机截图）：绿色方块「已复制」= APP 的 #ld-toast.ok
@@ -703,7 +703,7 @@
          已为 true，onLoad 不再跑，data.id 仍是第一次点开的那个容器。 */
       delete pageInstances[name];
       stack.push({ name: name, options: options || {} });
-      /* 1.0.27：进下级页压一条 history，安卓返回手势 / 物理键才能触发
+      /* 1.0.28：进下级页压一条 history，安卓返回手势 / 物理键才能触发
          popstate 并映射到页面栈返回，而不是直接退出 APP。 */
       if (typeof pushNavEntry === 'function') pushNavEntry();
     } else { stack = []; currentTab = name; navHistoryDepth = 0; }
@@ -732,7 +732,7 @@
 
   function switchTab(url) { show(nameFromUrl(url), {}, false); }
   function navigateTo(url) { show(nameFromUrl(url), parseUrl(url), true); }
-  /* 1.0.27 返回手势：suppressPop 用来区分「点按钮导致的 history.back」与
+  /* 1.0.28 返回手势：suppressPop 用来区分「点按钮导致的 history.back」与
      「系统手势触发的 popstate」，避免一次返回退两层。var 提升保证下方
      navigateBack 在脚本加载完成后访问时已初始化。 */
   var suppressPop = false;
@@ -761,7 +761,7 @@
   LD.navigateTo = navigateTo;
   LD.navigateBack = navigateBack;
 
-  /* 1.0.27：安卓返回手势 / 物理键 → 页面栈返回。
+  /* 1.0.28：安卓返回手势 / 物理键 → 页面栈返回。
      Capacitor 6 的 BridgeActivity 不再处理 onBackPressed，系统返回会直接退出
      Activity；边缘侧滑手势同样如此。用 history.pushState 占位 + popstate 拦截：
      · navigateTo 时 pushState，popstate 时同步回退页面栈（不刷新、不改 data）；
