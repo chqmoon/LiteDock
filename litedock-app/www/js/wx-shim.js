@@ -9,7 +9,7 @@
 
   var LD = global.LD = global.LD || {};
   LD.APP_NAME = 'LiteDock';
-  LD.APP_VERSION = '1.0.29';
+  LD.APP_VERSION = '1.0.30';
 
   /* 1.0.9：长按复制不再叠加两个「已复制」提示。
      ★ 取证（用户 1.0.8 真机截图）：绿色方块「已复制」= APP 的 #ld-toast.ok
@@ -753,6 +753,14 @@
     if (rootGuarded) return;
     try { history.pushState({ ldRootGuard: 1 }, ''); rootGuarded = true; } catch (e) {}
   }
+  /* 1.0.30 修复：popstate 消费掉根守卫后必须复位标志并重压一条。
+     1.0.29 缺陷：守卫被系统返回消费后 rootGuarded 仍为 true，ensureRootGuard
+     直接 return 不重压 → history 见底，后续返回 JS 收不到 popstate，双击退出
+     和超时重置全部失效。此函数只在「首页消费守卫」时调用，压栈数量守恒。 */
+  function rearmRootGuard() {
+    rootGuarded = false;
+    ensureRootGuard();
+  }
   function exitApp() {
     try {
       var C = global.Capacitor;
@@ -802,11 +810,13 @@
      · 左上角按钮继续走 navigateBack，两条路径行为一致。
      纯 JS、不动原生层，浏览器预览与 CDP 事件链可直接回放。 */
   LD._navHistory = { depth: function () { return navHistoryDepth; }, guarded: function () { return rootGuarded; } };
-  LD._backExit = { lastAt: function () { return lastBackAt; }, windowMs: BACK_EXIT_MS };
+  var popCount = 0;   /* 调试计数：实际收到的 popstate 次数（验证用，不影响逻辑） */
+  LD._backExit = { lastAt: function () { return lastBackAt; }, windowMs: BACK_EXIT_MS, pops: function () { return popCount; } };
   if (typeof window !== 'undefined') {
     window.addEventListener('popstate', function () {
       /* 点按钮返回引发的 history.back 会派发一次 popstate，抑制掉，避免双退 */
       if (suppressPop) { suppressPop = false; return; }
+      popCount++;
       /* 有下级页占位：历史指针已回退一格，同步页面栈返回 */
       if (navHistoryDepth > 0) navHistoryDepth--;
       if (stack.length > 0) {
@@ -814,8 +824,9 @@
         return;
       }
       /* 已在首个页面（消费根守卫）：双击退出。
-         ★ 重压根守卫，保证下次系统返回仍能被拦截（否则 history 见底直接退出）。 */
-      ensureRootGuard();
+         ★ 1.0.30：消费守卫后必须复位并重压，否则 rootGuarded 一直 true 导致
+           后续返回收不到 popstate（双击退出/超时重置全失效）。 */
+      rearmRootGuard();
       var now = Date.now();
       if (lastBackAt && (now - lastBackAt) < BACK_EXIT_MS) exitApp();
       else showExitHint();

@@ -117,7 +117,7 @@ services:
 
 ### 2. 安卓 APP
 
-当前安卓版本：**1.0.29**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.29/LiteDock-App-1.0.29.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
+当前安卓版本：**1.0.30**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.30/LiteDock-App-1.0.30.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
 
 APP 内「关于 → APP 更新」可检查新版本：发现新版后点「下载并安装」，APK 从 GitHub Releases 下载并用该 Release 提供的 SHA-256 摘要核对，确认一致才交给系统安装器。启动时也会每天在后台检查一次，只在关于页显示提示，不弹窗打扰。
 

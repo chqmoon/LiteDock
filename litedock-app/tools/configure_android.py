@@ -5,8 +5,8 @@
 import os, sys, re, shutil
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP_VERSION = "1.0.29"
-VERSION_CODE = 30
+APP_VERSION = "1.0.30"
+VERSION_CODE = 31
 SRC_CFG = os.path.join(APP, "android-config")
 ANDROID = os.path.join(APP, "android")
 PKG_DIR = os.path.join(ANDROID, "app", "src", "main", "java", "cn", "starkc", "litedock")
