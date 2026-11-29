@@ -9,7 +9,7 @@
 
   var LD = global.LD = global.LD || {};
   LD.APP_NAME = 'LiteDock';
-  LD.APP_VERSION = '1.0.30';
+  LD.APP_VERSION = '1.0.31';
 
   /* 1.0.9：长按复制不再叠加两个「已复制」提示。
      ★ 取证（用户 1.0.8 真机截图）：绿色方块「已复制」= APP 的 #ld-toast.ok
@@ -762,14 +762,25 @@
     ensureRootGuard();
   }
   function exitApp() {
+    /* 1.0.31：退出走 native-bridge.js 的底层通道 nativeCallback('App','exitApp')，
+       直达 capacitor.plugins.json 里已注册的 AppPlugin.exitApp()
+       （其实现是 unsetAppListeners() + getBridge().getActivity().finish()），
+       不依赖 JS 侧插件对象，也不会静默降级到 WebView 里无效的 window.close()。 */
+    var C = global.Capacitor, via = '';
     try {
-      var C = global.Capacitor;
-      if (C && C.Plugins && C.Plugins.App && C.Plugins.App.exitApp) {
-        C.Plugins.App.exitApp(); return;
+      if (C && typeof C.nativeCallback === 'function') {
+        C.nativeCallback('App', 'exitApp', {}); via = 'native';
+      } else if (C && C.Plugins && C.Plugins.App && typeof C.Plugins.App.exitApp === 'function') {
+        C.Plugins.App.exitApp(); via = 'plugin';
       }
-    } catch (e) {}
-    /* 浏览器预览 / 无原生插件兜底：尽力关闭窗口，不抛错 */
-    try { global.close(); } catch (e) {}
+    } catch (e) { via = 'error'; }
+    if (LD._backExit) LD._backExit.lastChannel = via || 'none';
+    if (via !== 'native' && via !== 'plugin') {
+      /* 不再静默失败：真机若仍不可用，至少给用户可见反馈便于定位 */
+      try { global.close(); } catch (e) {}
+      toast({ title: '退出通道不可用', duration: 2500 });
+    }
+    return via;
   }
   function showExitHint() {
     lastBackAt = Date.now();
@@ -780,8 +791,10 @@
     stack.pop();
     /* 非 popstate 触发（左上角按钮 / 业务 wx.navigateBack）时同步 history：
        回退一格并抑制随后的 popstate；兜底 600ms 清标志，防个别 ROM 不派发
-       popstate 导致后续系统返回被吞。popstate 触发的返回不再调 back。 */
-    if (navHistoryDepth > 0 && !(opt && opt.fromPopstate)) {
+       popstate 导致后续系统返回被吞。
+       ★ 1.0.31：原生 backButton 已接管时不再动 history（避免污染历史栈、
+         残留 suppressPop），页面栈由 JS 自己管理即可。 */
+    if (!nativeBackBound && navHistoryDepth > 0 && !(opt && opt.fromPopstate)) {
       navHistoryDepth--;
       suppressPop = true;
       try { history.back(); } catch (e) { suppressPop = false; }
@@ -802,34 +815,72 @@
   LD.navigateTo = navigateTo;
   LD.navigateBack = navigateBack;
 
-  /* 1.0.29：安卓返回手势 / 物理键 → 页面栈返回。
-     Capacitor 6 的 BridgeActivity 不再处理 onBackPressed，系统返回会直接退出
-     Activity；边缘侧滑手势同样如此。用 history.pushState 占位 + popstate 拦截：
-     · navigateTo 时 pushState，popstate 时同步回退页面栈（不刷新、不改 data）；
-     · 栈空时（已在首页 tab）history 里没有占位，系统返回照常退出 APP；
-     · 左上角按钮继续走 navigateBack，两条路径行为一致。
-     纯 JS、不动原生层，浏览器预览与 CDP 事件链可直接回放。 */
-  LD._navHistory = { depth: function () { return navHistoryDepth; }, guarded: function () { return rootGuarded; } };
-  var popCount = 0;   /* 调试计数：实际收到的 popstate 次数（验证用，不影响逻辑） */
+  /* 1.0.31 返回模型（真机根因修正，推翻 1.0.29/30 的纯 history 方案）：
+     ★ Capacitor 6 的 AppPlugin.load() 无条件注册 OnBackPressedCallback(true)，
+       接管全部系统返回键。没有 JS 注册 backButton 监听时，它只在
+       webView.canGoBack() 为真才 goBack()，否则【直接吞掉返回】——既不 finish
+       Activity，也不派发 popstate。这正是「首次弹提示，之后既退不出也不重新
+       计时」的原因：首次 goBack 成功，历史见底后后续返回全被原生吞掉。
+     ★ 正解：启动时注册 Capacitor 原生 backButton 事件，由 AppPlugin 在
+       handleOnBackPressed 里 notifyListeners 派发，JS 每次返回必定收到；
+       history/popstate 仅作为浏览器预览（无原生插件）的兜底。
+     ★ C.addListener 是 native-bridge.js initEvents 注入的底层通道，直达原生
+       Plugin.addListener；不依赖 Capacitor.Plugins.App 是否由 JSExport 生成，
+       两条通道（C.addListener / C.Plugins.App.addListener）都做了兜底。 */
+  LD._navHistory = { depth: function () { return navHistoryDepth; }, guarded: function () { return rootGuarded; },
+                     nativeBound: function () { return nativeBackBound; } };
+  var nativeBackBound = false;  /* 原生 backButton 监听是否注册成功 */
+  var popCount = 0;   /* 调试计数：实际收到的返回事件次数（验证用） */
   LD._backExit = { lastAt: function () { return lastBackAt; }, windowMs: BACK_EXIT_MS, pops: function () { return popCount; } };
+
+  function handleBack(fromPopstate) {
+    popCount++;
+    if (fromPopstate && navHistoryDepth > 0) navHistoryDepth--;
+    if (stack.length > 0) {
+      navigateBack({ fromPopstate: true, fail: function () { switchTab('/pages/index/index'); } });
+      return;
+    }
+    /* 已在首页：双击退出。history 兜底路径需要重压根守卫防见底；
+       原生 backButton 路径不依赖 history，无需重压（避免污染历史栈）。 */
+    if (fromPopstate) rearmRootGuard();
+    var now = Date.now();
+    if (lastBackAt && (now - lastBackAt) < BACK_EXIT_MS) exitApp();
+    else showExitHint();
+  }
+
+  function bindNativeBack() {
+    if (nativeBackBound) return true;
+    var C = global.Capacitor;
+    if (!C) return false;
+    try {
+      if (typeof C.addListener === 'function') {
+        C.addListener('App', 'backButton', function () { handleBack(false); });
+        nativeBackBound = true; return true;
+      }
+      if (C.Plugins && C.Plugins.App && typeof C.Plugins.App.addListener === 'function') {
+        C.Plugins.App.addListener('backButton', function () { handleBack(false); });
+        nativeBackBound = true; return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  /* ★ 时序兜底：若 LD.start() 时 native-bridge 尚未注入（或注入晚于页面脚本），
+     一次失败就永久退回失效的 history 方案。短延时重试直到绑定成功，覆盖
+     不同 ROM / WebView 的 document-start 注入顺序差异。 */
+  var nativeBackTries = 0;
+  function ensureNativeBackBound() {
+    if (bindNativeBack()) return;
+    if (nativeBackTries++ < 12) setTimeout(ensureNativeBackBound, 100);
+  }
+  LD._bindNativeBack = bindNativeBack;   /* 供 CDP 回放注入原生环境后重绑 */
+
   if (typeof window !== 'undefined') {
     window.addEventListener('popstate', function () {
       /* 点按钮返回引发的 history.back 会派发一次 popstate，抑制掉，避免双退 */
       if (suppressPop) { suppressPop = false; return; }
-      popCount++;
-      /* 有下级页占位：历史指针已回退一格，同步页面栈返回 */
-      if (navHistoryDepth > 0) navHistoryDepth--;
-      if (stack.length > 0) {
-        navigateBack({ fromPopstate: true, fail: function () { switchTab('/pages/index/index'); } });
-        return;
-      }
-      /* 已在首个页面（消费根守卫）：双击退出。
-         ★ 1.0.30：消费守卫后必须复位并重压，否则 rootGuarded 一直 true 导致
-           后续返回收不到 popstate（双击退出/超时重置全失效）。 */
-      rearmRootGuard();
-      var now = Date.now();
-      if (lastBackAt && (now - lastBackAt) < BACK_EXIT_MS) exitApp();
-      else showExitHint();
+      /* 原生 backButton 已接管时，popstate 让位，避免一次返回处理两次 */
+      if (nativeBackBound) return;
+      handleBack(true);
     });
   }
 
@@ -894,7 +945,8 @@
   LD.start = function () {
     getApp();                       // 触发 onLaunch / ensureDefaults
     show('index', {}, false);
-    ensureRootGuard();             /* 1.0.29：首页根守卫，系统返回先到 popstate 而非直接退出 */
+    ensureRootGuard();             /* 浏览器预览兜底：首页根守卫 */
+    ensureNativeBackBound();       /* 1.0.31：注册原生 backButton，带时序重试，真机返回必达 */
     LD.applyCompact();             /* 1.0.11：按已存偏好挂 .ld-compact（默认关） */
 
     /* tabBar */

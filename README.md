@@ -117,7 +117,7 @@ services:
 
 ### 2. 安卓 APP
 
-当前安卓版本：**1.0.30**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.30/LiteDock-App-1.0.30.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
+当前安卓版本：**1.0.31**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.31/LiteDock-App-1.0.31.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
 
 APP 内「关于 → APP 更新」可检查新版本：发现新版后点「下载并安装」，APK 从 GitHub Releases 下载并用该 Release 提供的 SHA-256 摘要核对，确认一致才交给系统安装器。启动时也会每天在后台检查一次，只在关于页显示提示，不弹窗打扰。
 
@@ -199,6 +199,7 @@ APP 的更新在「关于 → APP 更新」里完成，会下载新 APK 并校�
 | **登录限速** | 连续 5 次密码错误锁定 30 秒（进程内计数，重启清零） |
 | **路径穿越防护** | 上传 / 图标读写走 `commonpath` 越界校验，越界一律 403 |
 | **上传防护** | 上传上限 30 MB；上传目录 `nosniff` + SVG 单独 CSP 禁脚本 |
+| **请求体限制** | POST 在**读取前**校验 `Content-Length`（缺失 411 / 非法 400 / 超限 413），鉴权前置到读取之前；登录 8 KB、普通 API 1 MB、上传 30 MB，避免未登录客户端用超大请求体耗尽内存与线程 |
 | **自我保护** | 识别自身容器，拒绝停止 / 重启 / 暂停 / 升级自己（升级本体请按 FAQ 改镜像 tag 重新部署） |
 | **健康探针例外** | `/api/health` 有意免密，只返回存活状态与版本号，不返回任何容器信息 |
 

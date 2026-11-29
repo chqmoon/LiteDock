@@ -1046,6 +1046,16 @@ _login_lock = threading.Lock()
 LOGIN_MAX_FAILS = 5
 LOGIN_LOCK_SECONDS = 30
 
+# 安全加固：POST 请求体上限（在读取之前按 Content-Length 校验）。
+# ThreadingHTTPServer 每连接一线程，未登录客户端若声明超大 Content-Length，
+# rfile.read(length) 会同时占住线程并分配大块内存。故鉴权前置 + 分档限长：
+#   · /api/login  只需密码字段，8 KB 足够；
+#   · /api/upload 与 handle_upload() 的 30 MB 上限对齐（不能误伤自定义图标上传）；
+#   · 其它 /api/* 为 JSON/指令，1 MB 远超实际需求。
+MAX_BODY_LOGIN = 8 * 1024
+MAX_BODY_API = 1024 * 1024
+MAX_BODY_UPLOAD = 30 * 1024 * 1024
+
 
 # ---------------------------------------------------------------- HTTP
 class Handler(BaseHTTPRequestHandler):
@@ -1160,8 +1170,9 @@ class Handler(BaseHTTPRequestHandler):
                     socket_ok = (st == 200)
                 except Exception:
                     socket_ok = False
-                return self._json({"ok": socket_ok, "socket": DOCKER_SOCK, "api": API,
-                                   "version": APP_VERSION})
+                # 安全加固：免密探针只回存活状态与版本号，不泄漏 Docker Socket
+                # 路径 / API 版本（与 README 安全说明「只返回存活状态与版本号」一致）。
+                return self._json({"ok": socket_ok, "version": APP_VERSION})
 
             return self._send(404, "Not Found", "text/plain")
         except Exception as e:
@@ -1173,7 +1184,35 @@ class Handler(BaseHTTPRequestHandler):
         p = urllib.parse.unquote(u.path)
         q = urllib.parse.parse_qs(u.query)
         try:
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            # 安全加固：鉴权前置到读取请求体之前。未登录请求直接 401，
+            # 不消耗任何 body 字节，也就不给未认证客户端制造内存/线程开销。
+            # /api/login 例外（它本身就是取凭证的入口），但它有独立的 8 KB 上限。
+            # 所有「读取前拒绝」分支都主动关闭连接：客户端可能仍在发送 body，
+            # 不关闭的话残留字节会被当成下一个请求解析，且线程被白占。
+            def reject(code, msg):
+                self.close_connection = True
+                return self._json({"ok": False, "error": msg}, code)
+
+            if p != "/api/login" and p.startswith("/api/") and not self._check_auth():
+                self.close_connection = True
+                return self._send(401, {"ok": False, "error": "需要密码访问", "code": "NEED_AUTH"},
+                                  "application/json; charset=utf-8")
+
+            # 读取之前严格校验 Content-Length：缺失 / 非法 / 负数 / 超限一律拒绝，
+            # 且绝不调用 rfile.read（避免按客户端声明值分配内存或阻塞等数据）。
+            raw_length = self.headers.get("Content-Length")
+            if raw_length is None or raw_length == "":
+                return reject(411, "缺少 Content-Length")
+            try:
+                length = int(raw_length)
+            except (TypeError, ValueError):
+                return reject(400, "Content-Length 非法")
+            if length < 0:
+                return reject(400, "Content-Length 非法")
+            limit = (MAX_BODY_LOGIN if p == "/api/login" else
+                     MAX_BODY_UPLOAD if p == "/api/upload" else MAX_BODY_API)
+            if length > limit:
+                return reject(413, "请求体过大")
             raw = self.rfile.read(length) if length else b""
 
             # 登录接口始终开放：用于校验访问密码并返回是否启用。
@@ -1207,9 +1246,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "error": "尝试次数过多，请稍后再试"}, 429)
                 return self._json({"ok": False, "error": "密码错误"}, 401)
 
-            if p.startswith("/api/") and not self._check_auth():
-                return self._json({"ok": False, "error": "需要密码访问", "code": "NEED_AUTH"}, 401)
-
+            # 鉴权已在读取请求体之前完成（见本方法开头）。
             if p == "/api/config":
                 try:
                     cfg = json.loads(raw.decode("utf-8"))

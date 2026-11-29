@@ -1,4 +1,4 @@
-/* APP 1.0.30 专项验证：① 反代视图内外网链接隔离 ② 安卓返回手势映射页面栈
+/* APP 1.0.31 专项验证：① 反代视图内外网链接隔离 ② 安卓返回手势映射页面栈
    ① 逻辑回放：从 bundle.js 抽取 chipsOf 函数体，在 Node 沙箱注入 cfg 回放
       反代/局域网两种视图，断言内网链接不再泄漏到外网视图。
    ② 静态：wx-shim 的 pushState / popstate / suppressPop 机制在位。
@@ -18,7 +18,7 @@ function ok(name, cond, extra) {
 }
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 
-console.log('=== APP 1.0.30 链接隔离 + 返回手势专项 ===\n');
+console.log('=== APP 1.0.31 链接隔离 + 返回手势专项 ===\n');
 
 /* ---------- ① 逻辑回放：chipsOf ---------- */
 console.log('--- ① 反代视图内外网链接隔离（逻辑回放）---');
@@ -159,7 +159,7 @@ async function browserCheck() {
     await send('Emulation.setDeviceMetricsOverride', { width: 430, height: 900, deviceScaleFactor: 1, mobile: false });
     await send('Page.navigate', { url: URL });
     await sleep(2200);
-    ok('③ shim 启动在首页', await evalJs("!!document.querySelector('.scope-index, .index-page') || (window.LD && LD.APP_VERSION === '1.0.30')"));
+    ok('③ shim 启动在首页', await evalJs("!!document.querySelector('.scope-index, .index-page') || (window.LD && LD.APP_VERSION === '1.0.31')"));
 
     // 用 LD.navigateTo 进入详情页（走真实 show() + pushState 路径）
     const entered = await evalJs(`(function(){

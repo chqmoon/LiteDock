@@ -1,11 +1,15 @@
-/* APP 1.0.30 返回体验专项验证
-   ① 静态：根守卫 / 双击退出 / exitApp / 守卫复位重压 / onShow 错帧 均在源
+/* APP 1.0.31 返回体验专项验证
+   ① 静态：根守卫 / 双击退出 / 原生退出通道 / 守卫复位重压 / onShow 错帧
    ② 逻辑回放：3 秒窗口与超时重置判定
-   ③ 浏览器 CDP【真实 history.back()】：真退指针触发 popstate（合成事件不移动
-      指针，恰好掩盖「守卫消费后不重压」bug）——
-      · 详情页真实 back 回首页（跟手路径）
+   ③ 浏览器 CDP【真机等价环境】：
+      ★ 1.0.30 漏检教训：旧脚本 mock 了 Capacitor.Plugins.App.exitApp()，
+        把真机上根本不存在的对象造了出来，导致 31/31 全绿却真机退不出。
+        本版 CDP 环境只提供 native-bridge.js 真实注入的底层通道
+        Capacitor.nativeCallback（+ Plugins 里 LiteDockHttp 等真实存在的对象），
+        【刻意不提供 Plugins.App】，据此验证 exitApp() 走 native 通道。
+      · 详情页真实 history.back() 回首页（跟手路径）
       · 首页首次 back 弹提示不退出
-      · 3 秒内二次 back 调 exitApp（旧代码在此 FAIL：历史见底收不到 popstate）
+      · 3 秒内二次 back 触发 nativeCallback('App','exitApp')（真机 finish 通道）
       · 超时后 back 只提示不退出（重新计时）
 */
 const fs = require('fs');
@@ -21,20 +25,26 @@ function ok(name, cond, extra) {
 }
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 
-console.log('=== APP 1.0.30 返回跟手 + 双击退出专项 ===\n');
+console.log('=== APP 1.0.31 返回跟手 + 双击退出（真机通道）专项 ===\n');
 const shim = read(path.join(WWW, 'js', 'wx-shim.js'));
 
 /* ---------- ① 静态机制 ---------- */
 console.log('--- ① 静态机制 ---');
-ok('① 版本 1.0.30', /LD\.APP_VERSION = '1\.0\.30'/.test(shim));
+ok('① 版本 1.0.31', /LD\.APP_VERSION = '1\.0\.31'/.test(shim));
 ok('① 首页根守卫函数 + 启动调用',
   /function ensureRootGuard\(\)/.test(shim) && /ldRootGuard/.test(shim) &&
   /show\('index', \{\}, false\);\s*\n\s*ensureRootGuard\(\)/.test(shim));
 ok('① 双击退出三要素（lastBackAt / 3 秒窗 / exitApp）',
   /var lastBackAt = 0/.test(shim) && /BACK_EXIT_MS = 3000/.test(shim) &&
-  /function exitApp\(\)/.test(shim) && /C\.Plugins\.App\.exitApp\(\)/.test(shim));
+  /function exitApp\(\)/.test(shim));
 ok('① 提示文案「再按一次退出」', /showExitHint[\s\S]{0,120}再按一次退出/.test(shim));
-ok('① 【1.0.30 修复】守卫消费后复位并重压',
+ok('① 【1.0.31 真机修复】exitApp 优先走 nativeCallback 原生直达',
+  /C\.nativeCallback\('App', 'exitApp', \{\}\)/.test(shim) &&
+  /C\.nativeCallback/.test(shim) &&
+  /function exitApp\(\)[\s\S]{0,900}C\.nativeCallback\('App', 'exitApp', \{\}\)[\s\S]{0,400}C\.Plugins\.App/.test(shim));
+ok('① 【1.0.31】退出通道有可见诊断（不再静默失败）',
+  /lastChannel/.test(shim) && /退出通道不可用/.test(shim));
+ok('① 【1.0.30 修复】守卫消费后复位并重压（保留）',
   /function rearmRootGuard\(\)/.test(shim) &&
   /rootGuarded = false;/.test(shim) &&
   /rearmRootGuard\(\);/.test(shim));
@@ -42,11 +52,19 @@ ok('① 首页 popstate 走重压（非旧 ensureRootGuard）',
   /if \(stack\.length > 0\)[\s\S]{0,260}return;[\s\S]{0,260}rearmRootGuard\(\)/.test(shim));
 ok('① onShow 错开一帧（跟手优化）',
   /requestAnimationFrame\(function \(\) \{ fireLifecycle\(cp\.name, 'onShow'\)/.test(shim));
-ok('② 无下级页占位才走双击（页面栈优先）',
-  /if \(navHistoryDepth > 0\) navHistoryDepth--;[\s\S]{0,180}if \(stack\.length > 0\)/.test(shim));
+ok('② 页面栈优先（有下级页先返回，无则走双击）',
+  /if \(fromPopstate && navHistoryDepth > 0\) navHistoryDepth--;[\s\S]{0,180}if \(stack\.length > 0\)/.test(shim));
 ok('① 调试钩子 _backExit.pops / _navHistory.guarded',
   /LD\._backExit = \{ lastAt/.test(shim) && /pops: function \(\) \{ return popCount/.test(shim) &&
   /guarded: function \(\) \{ return rootGuarded/.test(shim));
+
+/* ---------- ①b 静态：真机插件注册事实（防再次 mock 自证） ---------- */
+const bundleSrc = read(path.join(WWW, 'js', 'bundle.js'));
+ok('①b 【铁律】源码不得依赖 Capacitor.Plugins.App 作为唯一退出路径',
+  !/if \(C && C\.Plugins && C\.Plugins\.App && C\.Plugins\.App\.exitApp\) \{\s*C\.Plugins\.App\.exitApp\(\); return;\s*\}/.test(shim));
+ok('①b 前端 bundle 不 import @capacitor/app（不依赖 JS 插件对象）',
+  !/registerPlugin\(['"]App['"]/.test(bundleSrc) &&
+  !/from ['"]@capacitor\/app/.test(bundleSrc));
 
 /* ---------- ② 逻辑回放：时间窗 ---------- */
 console.log('\n--- ② 双击退出时间窗逻辑回放 ---');
@@ -114,14 +132,25 @@ async function browserCheck() {
     ok('③ 启动即建立首页根守卫', await evalJs("!!(window.LD && LD._navHistory && LD._navHistory.guarded && LD._navHistory.guarded())"));
     ok('③ 初始在首页', await evalJs("!!document.querySelector('.scope-index')"));
 
-    // mock exitApp 计数，避免测试真退出；同时确保 App 插件存在
+    // ★ 浏览器预览兜底路径（history/popstate）专用环境：
+    //   【刻意不注册原生 backButton】——保持 nativeBackBound=false，让 popstate
+    //   通道生效，用于回归验证浏览器预览场景。真机主路径由 verify_137 覆盖。
+    //   nativeCallback 记录调用参数，断言退出走的是 App/exitApp 原生直达。
     await evalJs(`(function(){
       window.__exitCalls = 0;
+      window.__nativeArgs = [];
       var C = window.Capacitor || (window.Capacitor = {});
       var P = C.Plugins || (C.Plugins = {});
-      P.App = { exitApp: function(){ window.__exitCalls++; } };
+      delete P.App;
+      delete C.addListener;               // 不提供原生返回监听 → 走 history 兜底
+      C.nativeCallback = function(plugin, method, opts){
+        window.__nativeArgs.push(plugin + '/' + method);
+        if (plugin === 'App' && method === 'exitApp') window.__exitCalls++;
+      };
       return 1;
     })()`);
+    ok('③ 预览兜底：未注册原生 backButton（nativeBound=false）',
+      await evalJs("!(window.LD && LD._navHistory && LD._navHistory.nativeBound && LD._navHistory.nativeBound())"));
 
     // 真实 history.back()：等 popstate 计数增加（合成事件做不到，这正是旧的漏检点）
     const realBack = async () => {
@@ -157,11 +186,19 @@ async function browserCheck() {
     ok('③ lastBackAt 已刷新', await evalJs('LD._backExit.lastAt()') > beforeHint);
     ok('③ 首页返回后守卫仍在（已重压）', await evalJs('LD._navHistory.guarded()'));
 
-    // 3 秒内第二次真实 back → exitApp（旧代码在此 FAIL）
+    // 3 秒内第二次真实 back → 原生 exitApp（1.0.30 因 mock 漏检，真机 FAIL）
     ok('③ 3 秒内二次真实 back 触发 popstate', await realBack());
     await sleep(120);
     const calls = await evalJs('window.__exitCalls');
-    ok('③ 3 秒内二次返回触发 exitApp', calls === 1, 'calls=' + calls);
+    ok('③ 3 秒内二次返回触发原生 App/exitApp', calls === 1, 'calls=' + calls);
+    ok('③ 退出走 native 通道（非不存在的 Plugins.App）',
+      await evalJs("LD._backExit.lastChannel") === 'native',
+      'channel=' + await evalJs("LD._backExit.lastChannel"));
+    ok('③ 原生调用参数为 App/exitApp',
+      await evalJs("window.__nativeArgs.indexOf('App/exitApp') >= 0"),
+      JSON.stringify(await evalJs('window.__nativeArgs')));
+    ok('③ 未出现「退出通道不可用」诊断（证明未静默降级）',
+      !await evalJs("/退出通道不可用/.test((document.getElementById('ld-toast')||{}).textContent||'')"));
     ok('③ 连续返回 popstate 计数递增（守卫未丢失）',
       (await evalJs('LD._backExit.pops()')) >= p0 + 3);
 
