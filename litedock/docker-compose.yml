@@ -1,7 +1,7 @@
 services:
   litedock:
-    # Docker Hub 镜像（开箱即用）；本地从源码构建可改成 stark324/litedock:1.0.31 同 tag 后 push
-    image: stark324/litedock:1.0.31
+    # Docker Hub 镜像（开箱即用）；本地从源码构建可改成 stark324/litedock:1.0.32 同 tag 后 push
+    image: stark324/litedock:1.0.32
     container_name: litedock
     ports:
       - "23000:8000"

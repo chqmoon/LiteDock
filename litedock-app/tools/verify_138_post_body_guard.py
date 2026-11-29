@@ -218,7 +218,7 @@ def main():
             ok('F1 health 恒 200', r.status == 200, r.status)
             ok('F2 仅含 ok + version', set(payload.keys()) == {'ok', 'version'}, payload)
             ok('F3 不含 socket / api', 'socket' not in payload and 'api' not in payload, payload)
-            ok('F4 version = 1.0.31', payload.get('version') == '1.0.31', payload.get('version'))
+            ok('F4 version = 1.0.32', payload.get('version') == '1.0.32', payload.get('version'))
         except Exception as e:
             ok('F health 请求', False, str(e))
     finally:

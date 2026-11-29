@@ -44,7 +44,7 @@ WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PORT = int(os.environ.get("PORT", "8000"))
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
-APP_VERSION = "1.0.31"
+APP_VERSION = "1.0.32"
 
 # 访问密码（部署时通过环境变量设定）。留空 = 不启用门禁（兼容现状）。
 # 启用后，所有 /api/* 请求必须带正确的 X-LiteDock-Token 头，否则返回 401。

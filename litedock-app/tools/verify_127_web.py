@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""LiteDock 1.0.31 专项验证（自包含：真实启动 server.py 发真实 HTTP 请求）。
+"""LiteDock 1.0.32 专项验证（自包含：真实启动 server.py 发真实 HTTP 请求）。
 
 覆盖：
  A. 容器「非正常」根因——设密码时 /api/health 无 token 仍返回 200（不再被门禁拦 401）
  B. 门禁未被破坏——设密码时 /api/state 无 token=401、带正确 token=200
  C. 不设密码时 /api/state 无 token=200（兼容现状）
- D. /api/health 恒 200 且带 version=1.0.31（docker.sock 不可用时也不 unhealthy）
+ D. /api/health 恒 200 且带 version=1.0.32（docker.sock 不可用时也不 unhealthy）
  E. 启动日志打印访问地址（PUBLIC_HOST + 真实宿主端口）；仅设密码才打印密码行
  F. 源码/Dockerfile 静态断言
 """
@@ -54,7 +54,7 @@ def start(port, password, public_host, allow_noauth=False):
         env['LITEDOCK_PUBLIC_HOST'] = public_host
     else:
         env.pop('LITEDOCK_PUBLIC_HOST', None)
-    # 1.0.31 通用版安全底线：允许显式用兜底开关启动无鉴权实例（仅隔离调试）
+    # 1.0.32 通用版安全底线：允许显式用兜底开关启动无鉴权实例（仅隔离调试）
     if allow_noauth:
         env['LITEDOCK_ALLOW_NOAUTH'] = '1'
     else:
@@ -106,7 +106,7 @@ def stop(p):
 
 
 def main():
-    print('=== LiteDock 1.0.31 自我保护健康探针专项 ===\n')
+    print('=== LiteDock 1.0.32 自我保护健康探针专项 ===\n')
 
     # ---- 场景 A/B：设置了访问密码 ----
     print('[场景 A] 设置 ACCESS_PASSWORD=testpw')
@@ -119,7 +119,7 @@ def main():
         j = __import__('json').loads(body)
     except Exception:
         j = {}
-    ok('A2 /api/health 返回 version=1.0.31', j.get('version') == '1.0.31', j.get('version'))
+    ok('A2 /api/health 返回 version=1.0.32', j.get('version') == '1.0.32', j.get('version'))
     st2, _ = req(pa, '/api/state')
     ok('A3 设密码时 /api/state 无 token = 401（门禁未破坏）', st2 == 401, 'HTTP %d' % st2)
     # 本机无 docker.sock，/api/state 通过门禁后会因取不到容器而 500；
@@ -143,10 +143,10 @@ def main():
        [l for l in out_a.splitlines() if '访问地址' in l])
     ok('A7 设密码时启动日志打印访问密码', '访问密码: testpw' in out_a,
        [l for l in out_a.splitlines() if '访问密码' in l])
-    ok('A8 启动日志标明版本 1.0.31', 'LiteDock 1.0.31 已就绪' in out_a,
+    ok('A8 启动日志标明版本 1.0.32', 'LiteDock 1.0.32 已就绪' in out_a,
        [l for l in out_a.splitlines() if '已就绪' in l])
 
-    # ---- 场景 B：不设密码（1.0.31 通用版安全底线：默认拒绝启动）----
+    # ---- 场景 B：不设密码（1.0.32 通用版安全底线：默认拒绝启动）----
     print('\n[场景 B] 不设 ACCESS_PASSWORD（应拒绝启动）')
     pb0 = free_port()
     proc = start(pb0, '', '')   # 无密码、无兜底开关
@@ -176,14 +176,14 @@ def main():
     print('\n[静态] 源码与 Dockerfile')
     src = open(SERVER, encoding='utf-8').read()
     df = open(DOCKERFILE, encoding='utf-8').read()
-    ok('F1 APP_VERSION=1.0.31', 'APP_VERSION = "1.0.31"' in src)
+    ok('F1 APP_VERSION=1.0.32', 'APP_VERSION = "1.0.32"' in src)
     ok('F2 /api/health 从门禁放行 (p != "/api/health")', 'p != "/api/health"' in src)
     ok('F3 /api/health 用 2s 短超时探测 socket', 'timeout=2' in src)
     ok('F4 advertised_url() 存在并从端口映射读宿主端口', 'def advertised_url()' in src and 'HostPort' in src)
-    ok('F5 镜像 version label=1.0.31', 'version="1.0.31"' in df)
+    ok('F5 镜像 version label=1.0.32', 'version="1.0.32"' in df)
     ok('F6 HEALTHCHECK start-period>=20s', '--start-period=20s' in df)
     ok('F7 HEALTHCHECK urllib timeout 提到 6s', 'timeout=6' in df)
-    # 1.0.31 本轮核心：hmac.compare_digest 防时序攻击（门禁 + 登录两处）
+    # 1.0.32 本轮核心：hmac.compare_digest 防时序攻击（门禁 + 登录两处）
     ok('F8 引入 hmac 模块', 'import hmac' in src)
     ok('F9 门禁比对用 hmac.compare_digest（2 处）', src.count('hmac.compare_digest') >= 2,
        '出现 %d 次' % src.count('hmac.compare_digest'))

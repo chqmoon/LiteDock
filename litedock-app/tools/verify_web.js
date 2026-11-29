@@ -455,7 +455,7 @@ ok('④ Web host 网络：同 URL 时优先显示 host · 端口，不再被去�
    /preferChip\(url, '<a class="port port-host"/.test(webAppJs));
 ok('⑤ 文案通用化：Web 界面不再出现个人环境字样',
    !/private-host|nas\.example\.com|16666/.test(webAppJs));
-ok('⑥ Web 版本升到 1.0.31', /APP_VERSION = "1\.0\.31"/.test(webServer));
+ok('⑥ Web 版本升到 1.0.32', /APP_VERSION = "1\.0\.32"/.test(webServer));
 
 
 section('1.0.16 Web 两项打磨（源码静态断言）');
@@ -478,10 +478,10 @@ ok('① 紧凑模式同时隐藏项目卡片的「快捷访问」标题与端口
    /\.compact \.project-card \.ports-label,\s*\.compact \.project-card \.ct-project-meta\{display:none\}/.test(webCss));
 ok('② 普通模式仍保留项目卡片快捷访问（未被误伤）',
    /\.project-card \.ct-project-meta\{display:flex/.test(webCss));
-ok('③ 前端 CSS 引用带 1.0.31 版本号，避免浏览器缓存旧样式',
-   /app\.css\?v=1031/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8')));
-ok('④ 镜像 version label 同步到 1.0.31',
-   /org\.opencontainers\.image\.version="1\.0\.31"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
+ok('③ 前端 CSS 引用带 1.0.32 版本号，避免浏览器缓存旧样式',
+   /app\.css\?v=1032/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8')));
+ok('④ 镜像 version label 同步到 1.0.32',
+   /org\.opencontainers\.image\.version="1\.0\.32"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
 
 section('1.0.24 / 1.0.12 项目卡 CPU·内存显示与单容器卡一致（源码静态断言）');
 ok('① Web 项目卡 meter 标签就是「CPU」「内存」，无合计字样',
@@ -585,9 +585,9 @@ ok('⑤c 分组渲染前调用 assignGroupThemes，新增分组自动适用',
 
 section('1.0.24 项目批量启停 + 升级备份管理（Web 源码静态断言）');
 const webIndex = fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8');
-ok('① 后端版本 1.0.31 + 版本 label 同步',
-   /APP_VERSION = "1\.0\.31"/.test(webServer) &&
-   /org\.opencontainers\.image\.version="1\.0\.31"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
+ok('① 后端版本 1.0.32 + 版本 label 同步',
+   /APP_VERSION = "1\.0\.32"/.test(webServer) &&
+   /org\.opencontainers\.image\.version="1\.0\.32"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
 ok('② 后端有项目批量启停 API 与依赖拓扑排序',
    /\/api\/project\/\(\[\^\/\]\+\)\/\(start\|stop\|restart\)/.test(webServer) &&
    /def project_action\(/.test(webServer) && /def project_topo\(/.test(webServer) &&
@@ -608,8 +608,8 @@ ok('⑤ 备份 tab + 备份列表 UI + 回退/删除入口',
    /data-bkact="delete"/.test(webAppJs));
 ok('⑥ 项目内子容器隐藏单容器升级按钮（inProject 判断）',
    /!inProject && !isSelf \?/.test(webAppJs) && /data-act="upgrade"/.test(webAppJs));
-ok('⑦ 前端资源 ?v=1031 避免缓存',
-   /app\.css\?v=1031/.test(webIndex) && /app\.js\?v=1031/.test(webIndex));
+ok('⑦ 前端资源 ?v=1032 避免缓存',
+   /app\.css\?v=1032/.test(webIndex) && /app\.js\?v=1032/.test(webIndex));
 
 section('1.0.15 项目批量启停 + 备份管理（APP 源码静态断言）');
 const mpRoot = path.join(__dirname, '..', '..', 'litedock-miniprogram');
