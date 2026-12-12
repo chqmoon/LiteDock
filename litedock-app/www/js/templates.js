@@ -16,8 +16,67 @@
   function attr(v) { return e(v); }
   function n(v) { return Number(v) || 0; }
 
+  /* ---------------- 1.0.33 外观主题（APP 与 Web 同源） ----------------
+     主题只在渲染层接管：读服务端 config.appearanceMode / config.theme，
+     由 wx-shim 把变量写进 :root。绝不改任何用户配置 —— 切回自定义模式原样恢复。
+     ★ 小程序源码零改动：本文件是 APP 专属模板层，主题分支全在这里收口。 */
+  function themeState() {
+    try {
+      if (window.LD && LD.themeState) return LD.themeState;
+    } catch (e) {}
+    return { on: false, key: 'morandi', mode: 'custom' };
+  }
+  function themeOn() { return !!themeState().on; }
+  function themeKey() { return themeState().key || 'morandi'; }
+  /* 分组风格：light = 淡雅渐变 + 深色标题；dark = 深色渐变 + 白字 */
+  function themeStyle() {
+    try {
+      if (window.LDThemes && window.LDThemes.groupStyle) return window.LDThemes.groupStyle(themeKey());
+    } catch (e) {}
+    return 'light';
+  }
+  function themeList() {
+    try {
+      if (window.LDThemes && window.LDThemes.list) return window.LDThemes.list();
+    } catch (e) {}
+    return [];
+  }
+  /* 状态 → 主题语义变量：主题模式下 led / 状态条 / 状态圆点都用主题色盘 */
+  function stateVar(card) {
+    var st = card && card.state;
+    if (st === 'running') return 'var(--st-run)';
+    if (st === 'paused') return 'var(--st-pause)';
+    return 'var(--st-stop)';
+  }
+  /* 卡片状态类：与 Web 端同口径（running / paused 不算停止） */
+  function cardStateClass(card) {
+    var st = card && card.state;
+    var stopped = !(st === 'running' || st === 'paused');
+    var warn = st !== 'running' || /unhealthy/i.test(String((card && card.status) || ''));
+    return (stopped ? ' is-stopped' : '') + (warn ? ' has-warn' : '');
+  }
+  /* 5 套预设主题卡（带配色预览，点一下即切换并写回服务端） */
+  function themeGridHtml() {
+    var list = themeList();
+    if (!list.length) return '';
+    var cur = themeKey();
+    return '<div class="theme-grid">' + list.map(function (t) {
+      var p = t.preview || {};
+      return '<button class="theme-card' + (t.key === cur ? ' active' : '') + '" data-ev="ldSetAppearance" data-catch="1" data-mode="theme" data-theme="' + attr(t.key) + '">' +
+        '<span class="theme-prev" style="background:' + attr(p.bg) + '">' +
+          '<i class="theme-prev-card" style="background:' + attr(p.card) + '"></i>' +
+          '<i class="theme-prev-accent" style="background:' + attr(p.accent) + '"></i>' +
+        '</span>' +
+        '<span class="theme-name">' + e(t.name) + '<em>' + e(t.en) + '</em></span>' +
+        '<span class="theme-desc">' + e(t.desc) + '</span>' +
+      '</button>';
+    }).join('') + '</div>';
+  }
+
   /* ---------------- 面板 index ---------------- */
   function bgLayer(vm) {
+    /* 1.0.33 主题模式：壁纸由主题统一接管（不显示自定义壁纸，配置仍保留） */
+    if (themeOn()) return '';
     if (!vm.wallpaperUrl) return '';
     return '<div class="page-bg-base"></div>' +
       '<img class="page-bg" src="' + attr(vm.wallpaperUrl) + '" style="filter:blur(' + n(vm.wallpaperBlur) + 'px)">' +
@@ -91,7 +150,10 @@
   }
 
   function containerCard(card) {
-    var bg = card.hasBg
+    var tOn = themeOn();
+    /* 1.0.33 主题模式：卡片背景图由主题接管（配置保留，切回自定义模式原样恢复） */
+    var hasBg = card.hasBg && !tOn;
+    var bg = hasBg
       ? '<img class="ct-bg" src="' + attr(card.bgUrl) + '" style="filter:blur(' + n(card.bgBlur) + 'px)">' +
         '<div class="ct-mask" style="background:rgba(10,16,34,' + n(card.bgMask) + ')"></div>'
       : '';
@@ -103,11 +165,17 @@
           (!card.hasChips ? '<span class="no-port">' + e(card.noPortText) + '</span>' : '') +
         '</div></div>'
       : '';
-    return '<div class="ct ' + (card.hasBg ? 'has-bg' : '') + '" data-k="ct-' + attr(card.id) + '" data-ev="openDetail" data-id="' + attr(card.id) + '">' +
+    /* 主题模式：状态色改用主题色盘（st-run / st-pause / st-stop） */
+    var stColor = tOn ? stateVar(card) : attr(card.stateColor);
+    var ledStyle = tOn ? ('background:' + stateVar(card) + ';') : ('background:' + attr(card.ledColor) + ';');
+    /* 异常标签口径与 Web 端 has-warn 完全一致：非 running 或 status 含 unhealthy */
+    var isWarn = card.state !== 'running' || /unhealthy/i.test(String(card.status || ''));
+    var warnTag = (tOn && isWarn) ? '<span class="ct-warn-tag">异常</span>' : '';
+    return '<div class="ct ' + (hasBg ? 'has-bg' : '') + cardStateClass(card) + '" style="--state-color:' + stColor + '" data-k="ct-' + attr(card.id) + '" data-ev="openDetail" data-id="' + attr(card.id) + '">' +
       bg +
       '<div class="ct-top">' + icon +
-        '<div class="grow ct-meta"><span class="ct-name">' + e(card.name) + '</span><span class="ct-image">' + e(card.imageShort) + '</span></div>' +
-        '<div class="ct-state"><span class="led" style="background:' + attr(card.ledColor) + '"></span><span>' + e(card.stateText) + '</span>' +
+        '<div class="grow ct-meta"><span class="ct-name">' + e(card.name) + warnTag + '</span><span class="ct-image">' + e(card.imageShort) + '</span></div>' +
+        '<div class="ct-state"><span class="led" style="' + ledStyle + '"></span><span>' + e(card.stateText) + '</span>' +
           (card.isSelf ? '<span class="self-flag" title="运行管理面板的容器，已禁用停止/重启/升级">◆ 本体</span>' : '') +
         '</div>' +
       '</div>' +
@@ -128,7 +196,10 @@
     /* 1.0.16：项目折叠卡背景——与单容器卡完全同一套结构（ct-bg + ct-mask + has-bg），
        数据来自 model.projectCard 新增的 hasBg/bgUrl/bgMask/bgBlur（取项目第一个容器的
        卡片背景，与 Web 1.0.20 同口径）。此前项目卡模板从未输出背景标记。 */
-    var bg = card.hasBg
+    var tOn = themeOn();
+    /* 1.0.33 主题模式：卡片背景图由主题接管（配置保留，切回自定义模式原样恢复） */
+    var hasBg = card.hasBg && !tOn;
+    var bg = hasBg
       ? '<img class="ct-bg" src="' + attr(card.bgUrl) + '" style="filter:blur(' + n(card.bgBlur) + 'px)">' +
         '<div class="ct-mask" style="background:rgba(10,16,34,' + n(card.bgMask) + ')"></div>'
       : '';
@@ -139,11 +210,19 @@
           chipsHtml(card, 'data-catch="1"') + (!card.hasChips ? '<span class="no-port">无对外端口</span>' : '') +
         '</div></div>'
       : '';
-    return '<div class="ct ct-project ' + (card.hasBg ? 'has-bg' : '') + '" data-k="p-' + attr(card.groupKey) + '-' + attr(card.project) + '">' +
+    /* 项目卡状态：runningText 形如 "2/3"。全停 → 停止态；部分运行 → 暂停色 */
+    var pm = /^(\d+)\/(\d+)$/.exec(String(card.runningText || ''));
+    var pRun = pm ? Number(pm[1]) : 0, pAll = pm ? Number(pm[2]) : 0;
+    var allStopped = !pRun;
+    var pStateCls = (allStopped ? ' is-stopped' : '') + (card.statusWarn ? ' has-warn' : '');
+    var pStVar = allStopped ? 'var(--st-stop)' : (pRun >= pAll ? 'var(--st-run)' : 'var(--st-pause)');
+    var stColor = tOn ? pStVar : attr(card.stateColor);
+    var ledStyle = tOn ? ('background:' + pStVar + ';') : ('background:' + attr(card.stateColor) + ';');
+    return '<div class="ct ct-project ' + (hasBg ? 'has-bg' : '') + pStateCls + '" style="--state-color:' + stColor + '" data-k="p-' + attr(card.groupKey) + '-' + attr(card.project) + '">' +
       bg +
       '<div class="ct-top">' + icon +
         '<div class="grow ct-meta"><span class="ct-name">' + e(card.name) + '</span><span class="ct-image">Compose 项目 · ' + e(card.count) + ' 个容器</span></div>' +
-        '<div class="ct-state"><span class="led" style="background:' + attr(card.stateColor) + '"></span><span>' + e(card.runningText) + '</span></div>' +
+        '<div class="ct-state"><span class="led" style="' + ledStyle + '"></span><span>' + e(card.runningText) + '</span></div>' +
       '</div>' +
       /* 1.0.12：项目卡与单容器卡显示完全一致——CPU/内存走同一套条形图组件
          （标签固定「CPU」「内存」，值 cpu% / fmtBytes(memUsed)）。此前是一行
@@ -182,9 +261,35 @@
     function c(x) { return ('0' + Math.round(Math.max(0, Math.min(255, x * factor))).toString(16)).slice(-2); }
     return '#' + c(r) + c(gg) + c(b);
   }
+  /* 1.0.33：tint() 向白色插值 —— 浅色主题的分组用「淡雅褪色渐变」，
+     容器卡片靠阴影分层，而不是靠深色底对比。
+     ★ 注意括号：.toString(16) 必须绑在 Math.round(...) 的【数字】结果上。
+       写成 ('0' + Math.round(...)).toString(16) 的话，字符串的 toString 会忽略
+       radix 参数直接返回自身，'0229' → slice(-2) → '29'，颜色全错。 */
+  function tint(hex, t) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+    if (!/^[0-9a-f]{6}$/i.test(h)) return '#ffffff';
+    var r = parseInt(h.slice(0, 2), 16), gg = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    function c(x) { return ('0' + Math.round(x + (255 - x) * t).toString(16)).slice(-2); }
+    return '#' + c(r) + c(gg) + c(b);
+  }
   /* 全局统一分配：先锁定各分组显式配的强调色，没配的再从调色板挑一个没被占用、
      且彼此不同的色。只按 key 独立取哈希会撞色（实测影音服务和雷池都分到 #e0674c）。 */
   function assignGroupThemes(groups) {
+    /* 1.0.33 主题模式：分组配色改由主题色盘统一裁决，忽略分组自定义强调色，
+       保证多组配色协调、互不撞色（配置仍保留，切回自定义模式原样恢复）。 */
+    if (themeOn()) {
+      var palette = [];
+      try {
+        palette = (window.LDThemes && window.LDThemes.groupPalette) ? window.LDThemes.groupPalette(themeKey()) : [];
+      } catch (e) {}
+      if (!palette.length) palette = GROUP_PALETTE;
+      (groups || []).forEach(function (g, i) {
+        g._theme = palette[i % palette.length];
+      });
+      return;
+    }
     var used = {};
     (groups || []).forEach(function (g) {
       var a = String(g.accent || '').toLowerCase();
@@ -209,17 +314,26 @@
   }
   function groupHtml(g) {
     var theme = g._theme || '';
+    var tOn = themeOn();
+    /* 1.0.33 主题模式：分组背景图由主题接管（配置保留，切回自定义模式原样恢复） */
+    var gHasBg = g.hasBg && !tOn;
+    var lightGroup = tOn && themeStyle() === 'light';
     var bg;
-    if (g.hasBg) {
+    if (gHasBg) {
       bg = '<img class="group-bg" src="' + attr(g.bgUrl) + '" style="filter:blur(' + n(g.bgBlur) + 'px)">' +
         '<div class="group-mask" style="background:rgba(10,16,34,' + n(g.bgMask) + ')"></div>';
+    } else if (lightGroup) {
+      /* 浅色主题：淡雅褪色渐变，不加暗遮罩（否则会把淡色压暗），标题走深色 */
+      bg = '<div class="group-bg group-auto-bg" style="background:linear-gradient(135deg,' +
+        tint(theme, .58) + ' 0%,' + tint(theme, .46) + ' 48%,' + tint(theme, .34) + ' 100%)"></div>';
     } else {
       /* 无图分组：暮色渐变（主题色 → 深一档 → 更深），叠同样的遮罩保证白字可读 */
       bg = '<div class="group-bg group-auto-bg" style="background:linear-gradient(135deg,' +
         theme + ' 0%,' + shade(theme, .62) + ' 46%,' + shade(theme, .32) + ' 100%)"></div>' +
         '<div class="group-mask" style="background:rgba(10,16,34,' + n(g.bgMask) + ')"></div>';
     }
-    var visualBg = g.hasBg || !!theme;   /* 1.0.10：所有分组都带背景，统一走 has-bg 视觉 */
+    /* 浅色主题的分组不用 has-bg（has-bg 会让标题走白字，与淡雅底色冲突） */
+    var visualBg = lightGroup ? false : (gHasBg || !!theme);
     var barColor = theme || g.accent;
     var body;
     if (g.collapsed) {
@@ -242,7 +356,8 @@
 
   T.index = function (d) {
     var vm = d.vm || {};
-    var head = '<div class="page index-page ' + (vm.wallpaperUrl ? 'has-wall' : '') + '">' + bgLayer(vm) + '<div class="content">';
+    /* 1.0.33 主题模式：壁纸隐藏，不再走 has-wall 的玻璃态 */
+    var head = '<div class="page index-page ' + (vm.wallpaperUrl && !themeOn() ? 'has-wall' : '') + '">' + bgLayer(vm) + '<div class="content">';
     if (d.viewState === 'blank') return head + welcome() + '</div></div>';
 
     var body = hero(vm, d) + searchBar(d);
@@ -353,6 +468,7 @@
      带 ACCESS_PASSWORD 的服务端在此保存必然失败并回退成 IP 命名。改为「当前连接 +
      管理入口 + APP 行为开关」，所有编辑/测试能力统一收敛到连接管理页。 */
   T.settings = function (d) {
+    var ts = themeState();     /* 1.0.33 外观：当前模式与主题 */
     var conn = null, count = 0;
     try {
       var c = LD.require('utils/connection.js');
@@ -408,6 +524,16 @@
             (count ? '管理连接（' + count + '）' : '添加连接') + '</button></div>' +
         '</div>' +
       '</div>' +
+      /* 1.0.33 外观：自定义 / 主题两种模式 + 5 套预设主题（与 Web 端同源）。
+         主题模式接管全部视觉元素；功能设置（紧凑模式、链接方式、备份）不受影响。 */
+      '<div class="card"><span class="section-title">外观</span><div class="divider"></div>' +
+        '<span class="field-hint">主题模式下所有视觉元素自动统一，卡片状态更直观；功能设置不受影响。设置会同步到 Web 服务端，两端保持一致。</span>' +
+        '<div class="mode-switch">' +
+          '<button class="mode-btn' + (ts.on ? '' : ' on') + '" data-ev="ldSetAppearance" data-catch="1" data-mode="custom">自定义</button>' +
+          '<button class="mode-btn' + (ts.on ? ' on' : '') + '" data-ev="ldSetAppearance" data-catch="1" data-mode="theme">主题模式</button>' +
+        '</div>' +
+        (ts.on ? themeGridHtml() : '<span class="field-hint">切到主题模式后可选择 5 套预设主题。</span>') +
+      '</div>' +
       /* 1.0.11：紧凑模式 —— 显示密度开关，位置按用户要求放在
          「当前连接」与「链接与打开方式」中间；规则与 Web 端一致。 */
       '<div class="card"><span class="section-title">显示</span><div class="divider"></div>' +
@@ -438,7 +564,7 @@
         '<span class="field-hint">升级独立容器时，旧版本会自动改名备份并从面板隐藏，不会把停止的旧容器留在项目里。这里可一键回退到旧版本，或彻底删除备份释放空间。</span>' +
         '<div class="bk-list">' + backupHtml + '</div>' +
       '</div>' +
-      '<div class="hint-card"><span>外观、分组、壁纸、卡片背景等设置都在 LiteDock 的 Web 服务端页面完成，本应用会自动同步，不能在这里修改。</span></div>' +
+      '<div class="hint-card"><span>壁纸、分组配色、卡片背景等更多外观设置在 LiteDock 的 Web 服务端页面完成，本应用会自动同步；上面的「外观」模式与预设主题也可直接在此切换，两端保持一致。</span></div>' +
       '<div class="foot-space"></div></div>';
   };
 

@@ -15,7 +15,7 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #f4f6fb;
+  background: var(--page-bg, #f4f6fb);
   padding-top: env(safe-area-inset-top, 0px);
 }
 
@@ -432,3 +432,163 @@ button:active { opacity: .82; }
 .update-card .update-state { display: block; font-size: 3.1vw; line-height: 1.6; color: #6b7385; }
 .update-card .update-actions { margin-top: 2.4vw; }
 .update-card .update-actions .btn { width: 100%; }
+
+/* =============================================================================
+   1.0.33 外观主题（APP 与 Web 同源）
+   -----------------------------------------------------------------------------
+   主题模式只在渲染层接管：把 :root 上的语义变量换成预设主题的值，
+   绝不改任何用户配置（壁纸 / 分组背景 / 卡片背景 / 强调色都还在服务端）。
+   切回「自定义」模式时变量被清空，各条 var() 回落到 fallback 原值，
+   外观与 1.0.31 完全一致。
+
+   纹理全部用纯 CSS / 内联 SVG 实现，零图片资源，APK 体积零增长。
+   ========================================================================== */
+
+/* ---------- 主题基底 ---------- */
+body.theme-on { background: var(--page-bg); }
+body.theme-on .ld-root { background: var(--page-bg); color: var(--ink); z-index: 1; }
+/* 主题模式统一接管背景：壁纸层整体隐藏 */
+body.theme-on .page-bg-base,
+body.theme-on .page-bg,
+body.theme-on .page-bg-mask { display: none; }
+/* 纹理铺在页面底上，卡片之下 */
+body.theme-on::before {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image: var(--tex); background-size: var(--tex-size, auto); background-repeat: repeat;
+  opacity: var(--tex-op, .5);
+}
+/* 主题下的卡片统一用主题表面色 + 主题边框 */
+body.theme-on .scope-index .ct,
+body.theme-on .scope-detail .detail-overview,
+body.theme-on .card {
+  border: 1px solid var(--card-border);
+}
+body.theme-on .scope-index .hero,
+body.theme-on .scope-about .brand-card {
+  background: var(--surface);
+  border: 1px solid var(--card-border);
+}
+body.theme-on .ld-tabbar { background: var(--glass-strong); border-top-color: var(--line); }
+body.theme-on .ld-navbar { background: var(--glass-strong); border-bottom-color: var(--line); }
+
+/* 浅色主题的分组用淡雅渐变，容器卡片靠阴影分层而非靠深色底对比 */
+body.theme-on .scope-index .group:not(.has-bg) .ct {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .08), 0 8px 24px rgba(0, 0, 0, .06);
+}
+
+/* ---------- 5 套主题纹理（纯 CSS / 内联 SVG，零资源） ---------- */
+/* 莫兰迪：细腻颗粒噪点 + 内嵌高光边 */
+body.theme-morandi::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  background-size: 140px 140px; opacity: .055;
+}
+body.theme-morandi .scope-index .ct,
+body.theme-morandi .scope-index .group {
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, .62);
+  border-color: rgba(255, 255, 255, .5);
+}
+
+/* 极光 Aurora：双色光晕 + 通透玻璃 */
+body.theme-aurora::before {
+  background-image:
+    radial-gradient(60% 45% at 12% 8%, rgba(124, 140, 255, .30), transparent 62%),
+    radial-gradient(55% 42% at 88% 14%, rgba(168, 139, 255, .26), transparent 60%),
+    radial-gradient(48% 40% at 50% 96%, rgba(64, 192, 255, .20), transparent 62%);
+  background-size: auto; opacity: 1;
+}
+body.theme-aurora .scope-index .ct {
+  border-color: var(--card-border);
+  backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+}
+
+/* 科技蓝：深空网格 + 青色辉光描边 */
+body.theme-tech::before {
+  background-image:
+    linear-gradient(rgba(64, 224, 255, .07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(64, 224, 255, .07) 1px, transparent 1px);
+  background-size: 34px 34px; opacity: 1;
+}
+body.theme-tech .scope-index .ct,
+body.theme-tech .scope-index .group { border-color: var(--line); box-shadow: var(--shadow); }
+
+/* 二次元：波点糖果底 + 硬阴影 */
+body.theme-sakura::before {
+  background-image: radial-gradient(rgba(255, 124, 166, .16) 1.6px, transparent 1.7px);
+  background-size: 22px 22px; opacity: 1;
+}
+body.theme-sakura .scope-index .ct,
+body.theme-sakura .scope-index .group {
+  border-color: var(--line);
+  box-shadow: 3px 3px 0 rgba(255, 124, 166, .30), 5px 5px 0 rgba(255, 124, 166, .16);
+}
+
+/* 日系胶片：暖调手账纸 + 重颗粒 */
+body.theme-film::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.75'/%3E%3C/svg%3E");
+  background-size: 120px 120px; opacity: .075;
+}
+body.theme-film .scope-index .ct,
+body.theme-film .scope-index .group {
+  border-color: var(--line);
+  box-shadow: 0 6px 20px rgba(122, 96, 64, .16), 0 1px 3px rgba(122, 96, 64, .10);
+}
+
+/* ---------- 卡片直观化（5 项，全主题通用，与 Web 端同口径） ---------- */
+/* ① 左侧状态条：一眼看出运行 / 暂停 / 停止 */
+body.theme-on .scope-index .ct::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1.3vw;
+  background: var(--state-color, var(--st-run));
+  border-radius: 0 1vw 1vw 0;
+}
+/* ② 停止态：整卡降饱和 + 更低透明度 + 图标灰化 */
+body.theme-on .scope-index .ct.is-stopped { opacity: .72; filter: saturate(.55); }
+body.theme-on .scope-index .ct.is-stopped .ct-icon { filter: grayscale(.85); }
+/* ③ 状态圆点：led 放大 + 主题光环，不读文字也知道状态 */
+body.theme-on .scope-index .ct .led {
+  width: 2.4vw; height: 2.4vw;
+  box-shadow: 0 0 0 .8vw var(--glass-strong);
+}
+/* ④ 资源条用主题强调色渐变 */
+body.theme-on .scope-index .bar-fill { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+body.theme-on .scope-index .bar-fill.warn { background: linear-gradient(90deg, var(--warn), var(--st-stop)); }
+/* ⑤ 健康异常容器：主题化描边 +「异常」标签 */
+body.theme-on .scope-index .ct.has-warn {
+  border-color: var(--warn);
+  box-shadow: 0 0 0 1px var(--warn), var(--card-shadow);
+}
+.ct-warn-tag {
+  margin-left: 1.2vw; padding: .4vw 1.6vw; border-radius: 1.2vw;
+  background: var(--warn-bg, rgba(230, 168, 32, .18));
+  color: var(--warn, #a6700d);
+  font-size: 2.6vw; font-weight: 700;
+}
+
+/* ---------- 外观设置 UI（模式二选一 + 5 套主题卡） ---------- */
+.mode-switch { display: flex; gap: 1.6vw; margin: 2.4vw 0; }
+.mode-btn {
+  flex: 1 1 0; width: auto; min-height: 8.8vw; line-height: 8.8vw; text-align: center;
+  border-radius: 2.4vw; background: var(--surface-2, #f1f3fa); color: var(--ink-2, #4a5468);
+  border: 1px solid var(--line-2, #eef1f7);
+  font-size: 3.2vw; font-weight: 600; display: block;
+}
+.mode-btn.on { background: var(--accent, #6c7cff); color: var(--on-accent, #fff); border-color: var(--accent, #6c7cff); }
+.theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2vw; margin-top: 2.4vw; }
+.theme-card {
+  display: block; width: auto; text-align: left; padding: 0; overflow: hidden;
+  border: 1px solid var(--line-2, #eef1f7); border-radius: 2.4vw;
+  background: var(--surface, #fff); color: var(--ink, #1f2430);
+}
+.theme-card.active { border-color: var(--accent, #6c7cff); box-shadow: 0 0 0 1px var(--accent, #6c7cff); }
+.theme-prev { display: block; position: relative; height: 12vw; }
+.theme-prev-card {
+  position: absolute; left: 2vw; bottom: 2vw; display: block;
+  width: 9vw; height: 5vw; border-radius: 1vw;
+  box-shadow: 0 .4vw 1.2vw rgba(0, 0, 0, .18);
+}
+.theme-prev-accent {
+  position: absolute; right: 2vw; bottom: 2.4vw; display: block;
+  width: 2.4vw; height: 2.4vw; border-radius: 50%;
+}
+.theme-name { display: flex; align-items: baseline; gap: 1.2vw; padding: 1.6vw 2vw 0; font-size: 3.2vw; font-weight: 700; }
+.theme-name em { font-style: normal; font-size: 2.4vw; font-weight: 500; color: var(--ink-3, #a3aab9); }
+.theme-desc { display: block; padding: .6vw 2vw 2vw; font-size: 2.6vw; line-height: 1.5; color: var(--ink-3, #a3aab9); }

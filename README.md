@@ -94,7 +94,7 @@ flowchart LR
 services:
   litedock:
     # Docker Hub 镜像（开箱即用）；本地从源码构建可 build 成同名 tag 后自行 push
-    image: stark324/litedock:1.0.32
+    image: stark324/litedock:1.0.33
     container_name: litedock
     ports:
       - "23000:8000"
@@ -117,7 +117,7 @@ services:
 
 ### 2. 安卓 APP
 
-当前安卓版本：**1.0.31**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.31/LiteDock-App-1.0.31.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
+当前安卓版本：**1.0.32**（[下载 APK](https://github.com/chqmoon/LiteDock/releases/download/app-v1.0.32/LiteDock-App-1.0.32.apk) · [全部版本](https://github.com/chqmoon/LiteDock/releases)）。侧载安装后，打开 APP 在「连接管理」里填 Web 面板的地址；若服务端设置了 `ACCESS_PASSWORD`，在连接里填同一个密码即可。
 
 APP 内「关于 → APP 更新」可检查新版本：发现新版后点「下载并安装」，APK 从 GitHub Releases 下载并用该 Release 提供的 SHA-256 摘要核对，确认一致才交给系统安装器。启动时也会每天在后台检查一次，只在关于页显示提示，不弹窗打扰。
 
@@ -130,7 +130,7 @@ APP 内「关于 → APP 更新」可检查新版本：发现新版后点「下�
 <details>
 <summary><b>怎么更新到新版本？</b></summary>
 
-修改 `docker-compose.yml` 里的镜像 tag（如 `stark324/litedock:1.0.32` → 新版号），然后执行：
+修改 `docker-compose.yml` 里的镜像 tag（如 `stark324/litedock:1.0.33` → 新版号），然后执行：
 
 ```bash
 docker compose pull && docker compose up -d
@@ -239,8 +239,8 @@ releases/                  历史发布包（不进仓库，见 Releases）
 Web 镜像：
 
 ```bash
-docker build -t stark324/litedock:1.0.32 ./litedock
-# 自行发布：docker push stark324/litedock:1.0.32（需先 docker login）
+docker build -t stark324/litedock:1.0.33 ./litedock
+# 自行发布：docker push stark324/litedock:1.0.33（需先 docker login）
 ```
 
 Android APP（需 Node、Capacitor CLI、Android SDK）：

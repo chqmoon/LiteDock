@@ -30,8 +30,8 @@ async function main() {
     '--user-data-dir=C:/ldbuild/chrome-prof-web-1017', 'about:blank'
   ], { stdio: 'ignore', windowsHide: true });
   try {
-    for (let i = 0; i < 60; i++) { try { await fetch('http://127.0.0.1:' + CDP_PORT + '/json/version'); break; } catch (e) { await sleep(200); } }
-    for (let i = 0; i < 40; i++) { try { await fetch(URL + 'api/state'); break; } catch (e) { await sleep(200); } }
+    for (let i = 0; i < 60; i++) { try { await fetch('http://127.0.0.1:' + CDP_PORT + '/json/version').then(r => r.arrayBuffer()).catch(() => {}); break; } catch (e) { await sleep(200); } }
+    for (let i = 0; i < 40; i++) { try { await fetch(URL + 'api/state').then(r => r.arrayBuffer()).catch(() => {}); break; } catch (e) { await sleep(200); } }
     const targets = await (await fetch('http://127.0.0.1:' + CDP_PORT + '/json/list')).json();
     let page = targets.find(t => t.type === 'page');
     if (!page) page = await (await fetch('http://127.0.0.1:' + CDP_PORT + '/json/new?' + encodeURIComponent(URL), { method: 'PUT' })).json();

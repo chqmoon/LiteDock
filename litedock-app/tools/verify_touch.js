@@ -34,7 +34,7 @@ function ok(name, cond, extra) {
 async function waitPort(url, ms) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
-    try { const r = await fetch(url); if (r.ok || r.status === 502) return true; } catch (e) {}
+    try { const r = await fetch(url); if (r.body) { try { await r.arrayBuffer(); } catch (e) {} } if (r.ok || r.status === 502) return true; } catch (e) {}
     await sleep(120);
   }
   return false;

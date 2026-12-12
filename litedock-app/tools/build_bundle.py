@@ -13,6 +13,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MP = os.path.normpath(os.path.join(ROOT, "..", "litedock-miniprogram"))
 OUT = os.path.join(ROOT, "www", "js", "bundle.js")
 
+# 1.0.33：主题表权威源在 Web 端，构建时同步一份到 APP 端
+WEB_THEMES = os.path.normpath(os.path.join(ROOT, "..", "litedock", "app", "web", "assets", "themes.js"))
+APP_THEMES = os.path.join(ROOT, "www", "js", "themes.js")
+
 MODULES = [
     "utils/connection.js",
     "utils/api.js",
@@ -271,6 +275,16 @@ _APP_UPDATE_NEW = """  /* APP 1.0.26：GitHub Release 自更新（原生严格 T
 });"""
 
 APP_PATCHES = {
+    # 1.0.33 外观主题：APP 端要能写回服务端的 appearanceMode / theme。
+    # 服务端 save_config 是整份替换，所以这里透传完整 config。
+    # 小程序端没有外观 UI，不会调用它 —— 故走 APP 构建期补丁，小程序源码零改动。
+    "utils/api.js": [
+        ("module.exports = {\n  request,\n  friendly,",
+         "module.exports = {\n  request,\n  friendly,\n"
+         "  /* APP 1.0.33 外观主题：写回服务端 config（外观模式 / 预设主题）。\n"
+         "     服务端 save_config 整份替换 config.json，必须传完整对象。 */\n"
+         "  saveConfig: (cfg) => request('POST', '/api/config', cfg, 15000),"),
+    ],
     # 1.0.26：关于页 APP 自更新
     "pages/about/about.js": [
         ("  onShow() {\n    this.load();\n  },",
@@ -365,7 +379,22 @@ def patch_app_global(code):
     return code.replace(old, new, 1)
 
 
+def sync_themes():
+    """1.0.33：把 Web 端的 themes.js 原样同步到 APP 端。
+    Web 端（litedock/app/web/assets/themes.js）是主题定义的唯一权威源，
+    APP 端不单独维护一份，避免两端主题漂移。同步是构建期动作，产物随仓库走。"""
+    if not os.path.exists(WEB_THEMES):
+        raise SystemExit("themes.js 权威源不存在：" + WEB_THEMES)
+    with open(WEB_THEMES, encoding="utf-8", newline="") as f:
+        src = f.read()
+    os.makedirs(os.path.dirname(APP_THEMES), exist_ok=True)
+    with open(APP_THEMES, "w", encoding="utf-8", newline="") as f:
+        f.write(src)
+    print("synced themes.js ->", APP_THEMES, len(src), "bytes")
+
+
 def main():
+    sync_themes()
     parts = ["/* LiteDock App — 由 tools/build_bundle.py 从小程序源码自动生成，请勿手改 */\n",
              "/* 源：litedock-miniprogram 的 utils 模块、app.js 与 pages 各页 JS，业务逻辑零改动 */\n\n"]
 

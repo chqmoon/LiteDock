@@ -9,7 +9,7 @@
 
   var LD = global.LD = global.LD || {};
   LD.APP_NAME = 'LiteDock';
-  LD.APP_VERSION = '1.0.31';
+  LD.APP_VERSION = '1.0.32';
 
   /* 1.0.9：长按复制不再叠加两个「已复制」提示。
      ★ 取证（用户 1.0.8 真机截图）：绿色方块「已复制」= APP 的 #ld-toast.ok
@@ -56,6 +56,109 @@
     if (root) root.classList.toggle('ld-compact', LD.appCompact());
     return LD.appCompact();
   };
+
+  /* ============ 1.0.33 外观主题（APP 与 Web 同源） ============
+     主题只在渲染层接管：把服务端 config 的 appearanceMode / theme 变成
+     :root 上的语义变量 + body class，绝不写回或清除用户的自定义配置。
+     切回自定义模式时把变量清掉即可原样恢复（配置一直保留在服务端）。 */
+  LD.themeState = { on: false, key: 'morandi', mode: 'custom' };
+
+  function themeConfigOf(cfg) {
+    if (cfg && typeof cfg === 'object') return cfg;
+    try {
+      var app = getApp();
+      var st = app && app.globalData && app.globalData.state;
+      return (st && st.config) || null;
+    } catch (e) { return null; }
+  }
+  LD.themeConfigOf = themeConfigOf;
+
+  function resolveThemeKey(cfg) {
+    var k = (cfg || {}).theme;
+    try {
+      if (window.LDThemes && window.LDThemes.has(k)) return k;
+      return (window.LDThemes && window.LDThemes.DEFAULT_THEME) || 'morandi';
+    } catch (e) { return 'morandi'; }
+  }
+  function themeName(key) {
+    try {
+      var list = (window.LDThemes && window.LDThemes.list) ? window.LDThemes.list() : [];
+      for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i].name;
+    } catch (e) {}
+    return key || '主题';
+  }
+  LD.themeName = themeName;
+
+  /* 应用主题到 DOM：写变量 + body class。幂等，可反复调用。 */
+  LD.applyTheme = function (cfg) {
+    var c = themeConfigOf(cfg) || {};
+    var on = c.appearanceMode === 'theme';
+    var key = resolveThemeKey(c);
+    var body = document.body;
+    if (!body) return LD.themeState;
+    var keys = [];
+    try { keys = (window.LDThemes && window.LDThemes.varKeys()) || []; } catch (e) {}
+    var style = document.documentElement.style;
+    /* 先清掉历史主题类（切主题时不能残留上一套的 theme-<key>），
+       只保留 theme-on 作为「主题模式开启」的标记。 */
+    Array.prototype.slice.call(body.classList).forEach(function (cl) {
+      if (cl !== 'theme-on' && cl.indexOf('theme-') === 0) body.classList.remove(cl);
+    });
+    if (on) {
+      var vars = window.LDThemes.get(key);
+      keys.forEach(function (k) { if (vars && vars[k] != null) style.setProperty('--' + k, vars[k]); });
+      body.classList.add('theme-on');
+      body.classList.add('theme-' + key);
+    } else {
+      keys.forEach(function (k) { style.removeProperty('--' + k); });
+      body.classList.remove('theme-on');
+    }
+    LD.themeState = { on: on, key: key, mode: on ? 'theme' : 'custom' };
+    return LD.themeState;
+  };
+
+  /* 切换外观：写回服务端 config（服务端 save_config 整份替换，故传完整对象）。
+     写成功后本地立即应用，界面不等下一次 /api/state 往返。 */
+  function applyAppearance(mode, themeKey) {
+    var cfg = themeConfigOf(null);
+    if (!cfg) {
+      toast({ title: '还没连上 NAS，无法保存外观设置', icon: 'none' });
+      return;
+    }
+    var api = null;
+    try { api = LD.require('utils/api.js'); } catch (e) {}
+    if (!api || !api.saveConfig) {
+      toast({ title: '当前版本不支持保存外观设置', icon: 'none' });
+      return;
+    }
+    var next = Object.assign({}, cfg);
+    if (mode === 'custom' || mode === 'theme') next.appearanceMode = mode;
+    if (themeKey) {
+      var okTheme = false;
+      try { okTheme = !!(window.LDThemes && window.LDThemes.has(themeKey)); } catch (e) {}
+      if (okTheme) next.theme = themeKey;
+    }
+    loading({ title: '保存中' });
+    api.saveConfig(next).then(function (r) {
+      hideLoading();
+      if (!r || !r.ok) {
+        toast({ title: (r && r.error) || '保存失败', icon: 'none' });
+        return;
+      }
+      try {
+        var app = getApp();
+        if (app && app.globalData && app.globalData.state) app.globalData.state.config = next;
+      } catch (e) {}
+      LD.applyTheme(next);
+      toast({
+        title: next.appearanceMode === 'theme'
+          ? ('已应用「' + themeName(next.theme) + '」主题')
+          : '已切回自定义外观',
+        icon: 'none'
+      });
+      renderCurrent();
+    });
+  }
 
   /* ============ 1. CommonJS 微运行时 ============ */
   var modules = {};          // name -> exports
@@ -138,6 +241,19 @@
 
   /* 统一请求：返回 { statusCode, data, header }；失败 reject(Error) */
   function httpRequest(opts) {
+    /* 1.0.33：/api/state 一回来就应用外观主题，不必等下一次渲染 */
+    return httpRequestRaw(opts).then(function (res) {
+      try {
+        if (String((opts && opts.url) || '').indexOf('/api/state') >= 0 &&
+            res && res.data && res.data.config) {
+          LD.applyTheme(res.data.config);
+        }
+      } catch (e) {}
+      return res;
+    });
+  }
+
+  function httpRequestRaw(opts) {
     var url = opts.url;
     var method = (opts.method || 'GET').toUpperCase();
     var headers = {};
@@ -584,6 +700,8 @@
 
   function renderCurrent() {
     var __t0 = (global.performance && performance.now) ? performance.now() : 0;
+    /* 1.0.33：渲染前同步一次外观主题（配置可能刚被 Web 端改过） */
+    try { LD.applyTheme(); } catch (e) {}
     var cp = currentPage();
     var inst = instanceOf(cp.name);
     var host = el('ld-page');
@@ -1069,6 +1187,18 @@
           if (appObj && appObj.invalidate) appObj.invalidate();
           if (appObj && appObj.loadState) appObj.loadState(true);
         } catch (err) {}
+        return;
+      }
+      /* 1.0.33 外观模式 / 预设主题切换：写回服务端 config，Web 与 APP 两端同步。 */
+      if (evName === 'ldSetAppearance') {
+        var ads = {};
+        Array.prototype.forEach.call(node.attributes, function (a) {
+          if (a.name.indexOf('data-') === 0 && a.name !== 'data-ev' && a.name !== 'data-catch') {
+            var k2 = a.name.slice(5).replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); });
+            ads[k2] = a.value;
+          }
+        });
+        applyAppearance(String(ads.mode || ''), String(ads.theme || ''));
         return;
       }
       /* 1.0.11：紧凑模式开关。切 #ld-root 的 class 即时生效（已渲染的三个 tab

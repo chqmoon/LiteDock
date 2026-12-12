@@ -313,6 +313,9 @@ function fetchInfo(base, rawHeader, password) {
 module.exports = {
   request,
   friendly,
+  /* APP 1.0.33 外观主题：写回服务端 config（外观模式 / 预设主题）。
+     服务端 save_config 整份替换 config.json，必须传完整对象。 */
+  saveConfig: (cfg) => request('POST', '/api/config', cfg, 15000),
   probe,
   fetchInfo,
   getState: () => request('GET', '/api/state', undefined, 15000),

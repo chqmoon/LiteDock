@@ -259,7 +259,7 @@ ok('反代外网链接支持相对路径（APP 拼当前反代地址，含 :1666
 section('1.0.3 四项修复（源码静态断言）');
 const shimSrc = fs.readFileSync(path.join(ROOT, 'js', 'wx-shim.js'), 'utf8');
 const javaSrc = fs.readFileSync(path.join(__dirname, '..', 'android-config', 'LiteDockHttp.java'), 'utf8');
-ok('APP 版本已升到 1.0.31', /LD\.APP_VERSION = '1\.0\.31'/.test(shimSrc));
+ok('APP 版本已升到 1.0.32', /LD\.APP_VERSION = '1\.0\.32'/.test(shimSrc));
 ok('① 详情：navigateTo 时重置页面实例，让 onLoad(options) 每次重跑',
    /delete pageInstances\[name\]/.test(shimSrc) &&
    /navigateTo 每次都创建新的页面实例/.test(shimSrc));
@@ -321,9 +321,9 @@ ok('⑧ document 捕获阶段兜底触摸结束事件',
 ok('⑨ 真机 CDP 触摸回放（verify_touch.js）覆盖长按双复制 / 打断 / 停止态',
    fs.existsSync(path.join(__dirname, 'verify_touch.js')) &&
    /Input\.dispatchTouchEvent/.test(fs.readFileSync(path.join(__dirname, 'verify_touch.js'), 'utf8')));
-ok('⑩ 版本号与构建产物同步（versionCode 32 / APK 1.0.31）',
-   /APP_VERSION = "1\.0\.31"/.test(pyCfg) && /VERSION_CODE = 32/.test(pyCfg) &&
-   /LiteDock-App-1\.0\.31\.apk/.test(pyBuild));
+ok('⑩ 版本号与构建产物同步（versionCode 33 / APK 1.0.32）',
+   /APP_VERSION = "1\.0\.32"/.test(pyCfg) && /VERSION_CODE = 33/.test(pyCfg) &&
+   /LiteDock-App-1\.0\.32\.apk/.test(pyBuild));
 
 
 section('1.0.8 双开关解耦：外网链接 / 容器端口各自独立');
@@ -455,7 +455,7 @@ ok('④ Web host 网络：同 URL 时优先显示 host · 端口，不再被去�
    /preferChip\(url, '<a class="port port-host"/.test(webAppJs));
 ok('⑤ 文案通用化：Web 界面不再出现个人环境字样',
    !/private-host|nas\.example\.com|16666/.test(webAppJs));
-ok('⑥ Web 版本升到 1.0.32', /APP_VERSION = "1\.0\.32"/.test(webServer));
+ok('⑥ Web 版本升到 1.0.33', /APP_VERSION = "1\.0\.33"/.test(webServer));
 
 
 section('1.0.16 Web 两项打磨（源码静态断言）');
@@ -478,10 +478,10 @@ ok('① 紧凑模式同时隐藏项目卡片的「快捷访问」标题与端口
    /\.compact \.project-card \.ports-label,\s*\.compact \.project-card \.ct-project-meta\{display:none\}/.test(webCss));
 ok('② 普通模式仍保留项目卡片快捷访问（未被误伤）',
    /\.project-card \.ct-project-meta\{display:flex/.test(webCss));
-ok('③ 前端 CSS 引用带 1.0.32 版本号，避免浏览器缓存旧样式',
-   /app\.css\?v=1032/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8')));
-ok('④ 镜像 version label 同步到 1.0.32',
-   /org\.opencontainers\.image\.version="1\.0\.32"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
+ok('③ 前端 CSS 引用带 1.0.33 版本号，避免浏览器缓存旧样式',
+   /app\.css\?v=1033/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8')));
+ok('④ 镜像 version label 同步到 1.0.33',
+   /org\.opencontainers\.image\.version="1\.0\.33"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
 
 section('1.0.24 / 1.0.12 项目卡 CPU·内存显示与单容器卡一致（源码静态断言）');
 ok('① Web 项目卡 meter 标签就是「CPU」「内存」，无合计字样',
@@ -535,10 +535,10 @@ ok('② 长按成功只让被长按的 chip 闪绿色描边（flashCopied）',
 ok('③ 反馈是 CSS 动画 + animationend 自清，函数内零悬挂定时器',
    flashBody.length > 100 && !/setTimeout/.test(flashBody) && /animationend/.test(flashBody) &&
    /@keyframes ld-link-copied-flash/.test(shellCss) && /ld-link-copied/.test(shellCss));
-ok('④ 版本同步 1.0.31 / versionCode 32 / 构建产物 1.0.31',
-   /LD\.APP_VERSION = '1\.0\.31'/.test(shimSrc) &&
-   /APP_VERSION = "1\.0\.31"/.test(pyCfg) && /VERSION_CODE = 32/.test(pyCfg) &&
-   /LiteDock-App-1\.0\.31\.apk/.test(pyBuild));
+ok('④ 版本同步 1.0.32 / versionCode 33 / 构建产物 1.0.32',
+   /LD\.APP_VERSION = '1\.0\.32'/.test(shimSrc) &&
+   /APP_VERSION = "1\.0\.32"/.test(pyCfg) && /VERSION_CODE = 33/.test(pyCfg) &&
+   /LiteDock-App-1\.0\.32\.apk/.test(pyBuild));
 ok('⑤ CDP 真机回放覆盖「系统提示 + APP toast」双提示复现与修复后单提示断言',
    /sys-clip-toast/.test(touchSrc) && /__copiedVisible/.test(touchSrc) &&
    /屏幕同时有两个「已复制」/.test(touchSrc) && /屏幕只有 1 个「已复制」/.test(touchSrc) &&
@@ -585,9 +585,9 @@ ok('⑤c 分组渲染前调用 assignGroupThemes，新增分组自动适用',
 
 section('1.0.24 项目批量启停 + 升级备份管理（Web 源码静态断言）');
 const webIndex = fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8');
-ok('① 后端版本 1.0.32 + 版本 label 同步',
-   /APP_VERSION = "1\.0\.32"/.test(webServer) &&
-   /org\.opencontainers\.image\.version="1\.0\.32"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
+ok('① 后端版本 1.0.33 + 版本 label 同步',
+   /APP_VERSION = "1\.0\.33"/.test(webServer) &&
+   /org\.opencontainers\.image\.version="1\.0\.33"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
 ok('② 后端有项目批量启停 API 与依赖拓扑排序',
    /\/api\/project\/\(\[\^\/\]\+\)\/\(start\|stop\|restart\)/.test(webServer) &&
    /def project_action\(/.test(webServer) && /def project_topo\(/.test(webServer) &&
@@ -608,8 +608,8 @@ ok('⑤ 备份 tab + 备份列表 UI + 回退/删除入口',
    /data-bkact="delete"/.test(webAppJs));
 ok('⑥ 项目内子容器隐藏单容器升级按钮（inProject 判断）',
    /!inProject && !isSelf \?/.test(webAppJs) && /data-act="upgrade"/.test(webAppJs));
-ok('⑦ 前端资源 ?v=1032 避免缓存',
-   /app\.css\?v=1032/.test(webIndex) && /app\.js\?v=1032/.test(webIndex));
+ok('⑦ 前端资源 ?v=1033 避免缓存',
+   /app\.css\?v=1033/.test(webIndex) && /app\.js\?v=1033/.test(webIndex));
 
 section('1.0.15 项目批量启停 + 备份管理（APP 源码静态断言）');
 const mpRoot = path.join(__dirname, '..', '..', 'litedock-miniprogram');
@@ -636,9 +636,9 @@ ok('⑥ 新方法已打进 bundle.js（构建产物同步）',
    /backupDelete/.test(bundleSrc) && /getBackups/.test(bundleSrc));
 ok('⑦ shell.css 有项目批量按钮与备份列表样式（vw 坐标系）',
    /\.project-ops/.test(shellCss) && /\.bk-list/.test(shellCss) && /\.bk-kind/.test(shellCss));
-ok('⑧ APP 版本 1.0.31 / versionCode 32',
-   /LD\.APP_VERSION = '1\.0\.31'/.test(shimSrc) &&
-   /APP_VERSION = "1\.0\.31"/.test(pyCfg) && /VERSION_CODE = 32/.test(pyCfg));
+ok('⑧ APP 版本 1.0.32 / versionCode 33',
+   /LD\.APP_VERSION = '1\.0\.32'/.test(shimSrc) &&
+   /APP_VERSION = "1\.0\.32"/.test(pyCfg) && /VERSION_CODE = 33/.test(pyCfg));
 
 section('1.0.16 项目卡背景 + 详情页更新入口 + 静默刷新（APP 源码静态断言）');
 const modelSrc1016 = fs.readFileSync(path.join(__dirname, '..', '..', 'litedock-miniprogram', 'utils', 'model.js'), 'utf8');
@@ -686,8 +686,11 @@ ok('④ Web 移植分组强调色：GROUP_PALETTE / shade / assignGroupThemes �
    /function assignGroupThemes\(keys, groupsCfg, globalAccent\)/.test(wa125) &&
    /assignGroupThemes\(order, state\.config\.groups/.test(wa125));
 ok('⑤ 无图分组生成渐变背景 + has-bg 白字（与 APP 同口径）',
-   /background:linear-gradient\(135deg," \+ theme/.test(wa125) &&
-   /autoBg \? " has-bg"/.test(wa125) && /var autoBg = !g\.image && !!theme/.test(wa125));
+   /* 1.0.33：分组背景图判定改用局部变量 gImage（主题模式下置空接管），
+      渐变新增 tint() 淡雅分支（浅色主题）与原 shade() 深色分支。 */
+   /background:linear-gradient\(135deg," \+ (tint|shade)\(theme/.test(wa125) &&
+   /autoBg \? " has-bg"/.test(wa125) && /var autoBg = !gImage && !!theme/.test(wa125) &&
+   /var gImage = themeMode\(\) \? "" : \(g\.image \|\| ""\)/.test(wa125));
 const wxss125 = fs.readFileSync(path.join(__dirname, '..', '..', 'litedock-miniprogram', 'pages', 'index', 'index.wxss'), 'utf8');
 const lit125 = fs.readFileSync(path.join(__dirname, '..', 'www', 'css', 'litedock.css'), 'utf8');
 ok('⑥ APP 无背景卡片改玻璃态：源与生成物均 rgba(255,255,255,.86)',

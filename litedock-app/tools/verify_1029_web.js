@@ -23,7 +23,7 @@ async function main() {
   let ws;
   try {
     for (let i = 0; i < 60; i++) {
-      try { await fetch('http://127.0.0.1:' + PORT + '/json/version'); break; } catch (e) { await sleep(200); }
+      try { await fetch('http://127.0.0.1:' + PORT + '/json/version').then(r => r.arrayBuffer()).catch(() => {}); break; } catch (e) { await sleep(200); }
     }
     const targets = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json();
     let page = targets.find(t => t.type === 'page');

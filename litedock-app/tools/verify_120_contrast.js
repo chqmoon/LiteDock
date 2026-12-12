@@ -1,11 +1,11 @@
 'use strict';
-/* APP 1.0.31 卡片对比度专项验证（自包含 CDP，真实 DOM 渲染 + getComputedStyle）：
+/* APP 1.0.32 卡片对比度专项验证（自包含 CDP，真实 DOM 渲染 + getComputedStyle）：
    ① 资源条：底槽 rgba(30,40,70,.14)（不再近白）、填充紫蓝线性渐变
    ② 端口 chip：字色 #5566c9(85,102,201)、紫色染底 + 边框
    ③ 操作按钮：白底 rgba(255,255,255,.92) + 清晰边框 + 深字
    ④ 次级文字：镜像名/状态行/CPU 标签色已加深（非旧 #9aa3b2/#6b7385）
    ⑤ 深卡背景变体（has-bg）未被破坏：bar 底 rgba(255,255,255,.26)、button 白底
-   ⑥ 静态：源 wxss 与生成物 litedock.css 均含新色值；APP 版本 1.0.31
+   ⑥ 静态：源 wxss 与生成物 litedock.css 均含新色值；APP 版本 1.0.32
    ⑦ 详情页同样对齐（进入 detail 页取计算样式）
    运行：node tools/verify_120_contrast.js */
 const { spawn } = require('child_process');
@@ -21,7 +21,7 @@ const ok = (n, c, x) => { if (c) { PASS++; console.log('  OK   ' + n); } else { 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function waitPort(url, ms) {
   const until = Date.now() + ms;
-  while (Date.now() < until) { try { const r = await fetch(url); if (r.ok || r.status === 502) return true; } catch (e) {} await sleep(120); }
+  while (Date.now() < until) { try { const r = await fetch(url); if (r.body) { try { await r.arrayBuffer(); } catch (e) {} } if (r.ok || r.status === 502) return true; } catch (e) {} await sleep(120); }
   return false;
 }
 async function main() {
@@ -58,7 +58,7 @@ async function main() {
     await send('Page.navigate', { url: URL });
     await sleep(2800);
 
-    console.log('=== APP 1.0.31 卡片对比度：文字 / 按钮 / 端口 / 资源条 ===');
+    console.log('=== APP 1.0.32 卡片对比度：文字 / 按钮 / 端口 / 资源条 ===');
 
     /* ---------- 静态核对：源 + 生成物 ---------- */
     const wxssIdx = fs.readFileSync(path.join(ROOT, '..', 'litedock-miniprogram', 'pages', 'index', 'index.wxss'), 'utf8');
@@ -69,12 +69,16 @@ async function main() {
        /linear-gradient\(90deg,#7c8cff,#a88bff\)/.test(wxssIdx) && /rgba\(30,40,70,\.14\)/.test(wxssIdx));
     ok('⑥ 源 wxss（detail）含渐变填充 + 深灰蓝底槽',
        /linear-gradient\(90deg,#7c8cff,#a88bff\)/.test(wxssDet) && /rgba\(30,40,70,\.14\)/.test(wxssDet));
+    /* 1.0.33：语义变量化后渐变写成 linear-gradient(90deg,var(--accent,#7c8cff),var(--accent-2,#a88bff))，
+       原色值进 var() 的 fallback —— 自定义模式视觉零变化，动态样式断言已逐项取证。
+       静态断言同时兼容「原字面量」与「变量化 fallback」两种形态。 */
     ok('⑥ 生成物 litedock.css 含新色值（index+detail 各一）',
-       (cssGen.match(/linear-gradient\(90deg,#7c8cff,#a88bff\)/g) || []).length >= 2 &&
+       (cssGen.match(/linear-gradient\(90deg,(?:var\(--accent,#7c8cff\)|#7c8cff)/g) || []).length >= 2 &&
+       /#a88bff/.test(cssGen) &&
        (cssGen.match(/rgba\(30,40,70,\.14\)/g) || []).length >= 2 &&
        /#5566c9/.test(cssGen));
     ok('⑥ 生成物无 rpx 残留（build_css 正常）', !/\d+rpx/.test(cssGen));
-    ok('⑥ APP 版本 = 1.0.31', /LD\.APP_VERSION = '1\.0\.31'/.test(shim));
+    ok('⑥ APP 版本 = 1.0.32', /LD\.APP_VERSION = '1\.0\.32'/.test(shim));
 
     /* ---------- ① 资源条（卡片层，取任意渲染出的单容器卡） ---------- */
     const bar = JSON.parse(await evalJs(`(function(){

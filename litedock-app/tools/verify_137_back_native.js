@@ -1,4 +1,4 @@
-/* APP 1.0.31 真机返回链路专项（AppPlugin.backButton 通道）
+/* APP 1.0.32 真机返回链路专项（AppPlugin.backButton 通道）
    ★ 取证依据（C:/ldbuild/app/node_modules/@capacitor/app/android/.../AppPlugin.java）：
      AppPlugin.load() 无条件注册 OnBackPressedCallback(true)。其 handleOnBackPressed：
        hasListeners('backButton') == false → 仅当 webView.canGoBack() 才 goBack()，
@@ -26,12 +26,12 @@ function ok(name, cond, extra) {
 }
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 
-console.log('=== APP 1.0.31 真机返回链路（AppPlugin.backButton）专项 ===\n');
+console.log('=== APP 1.0.32 真机返回链路（AppPlugin.backButton）专项 ===\n');
 const shim = read(path.join(WWW, 'js', 'wx-shim.js'));
 
 /* ---------- ① 静态机制 ---------- */
 console.log('--- ① 静态机制 ---');
-ok('① 版本 1.0.31', /LD\.APP_VERSION = '1\.0\.31'/.test(shim));
+ok('① 版本 1.0.32', /LD\.APP_VERSION = '1\.0\.32'/.test(shim));
 ok('① 启动绑定原生 backButton（带时序重试）',
   /ensureNativeBackBound\(\);/.test(shim) &&
   /show\('index', \{\}, false\);[\s\S]{0,260}ensureRootGuard\(\);[\s\S]{0,260}ensureNativeBackBound\(\);/.test(shim) &&
@@ -75,7 +75,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function waitPort(url, ms) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
-    try { const r = await fetch(url); if (r.ok || r.status === 502) return true; } catch (e) {}
+    try { const r = await fetch(url); if (r.body) { try { await r.arrayBuffer(); } catch (e) {} } if (r.ok || r.status === 502) return true; } catch (e) {}
     await sleep(120);
   }
   return false;

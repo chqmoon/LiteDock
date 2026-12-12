@@ -25,7 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function waitPort(url, ms) {
   const until = Date.now() + ms;
-  while (Date.now() < until) { try { const r = await fetch(url); if (r.ok || r.status === 502) return true; } catch (e) {} await sleep(120); }
+  while (Date.now() < until) { try { const r = await fetch(url); if (r.body) { try { await r.arrayBuffer(); } catch (e) {} } if (r.ok || r.status === 502) return true; } catch (e) {} await sleep(120); }
   return false;
 }
 
@@ -85,7 +85,7 @@ async function main() {
     console.log('  default:', JSON.stringify(def));
     ok('② 默认无 .ld-compact class（紧凑默认关）', def.compactCls === false, JSON.stringify(def));
     ok('② 默认 localStorage 无 ld_compact 记录', def.kv === null, def.kv);
-    ok('  版本号 = 1.0.31', def.ver === '1.0.31', def.ver);
+    ok('  版本号 = 1.0.32', def.ver === '1.0.32', def.ver);
 
     /* --- 完整显示基线：记录 .ct 常规 padding 与 .ct-icon 尺寸，供之后对比 --- */
     const base = JSON.parse(await evalJs(`(function(){
@@ -126,9 +126,14 @@ async function main() {
     })()`));
     console.log('  settings:', JSON.stringify(setPage));
     ok('① 设置页出现「显示」卡', setPage.dispIdx >= 0, JSON.stringify(setPage.titles));
+    /* 1.0.33：APP 设置页在「当前连接」与「显示」之间新增了「外观」卡片（主题模式入口），
+       所以「显示」不再紧邻「当前连接」—— 位置要求放宽为「显示 位于 当前连接 之后、
+       链接与打开方式 之前」，并单独断言「外观」卡片存在。 */
     ok('① 位置正确：当前连接(前) < 显示 < 链接与打开方式(后)',
-       setPage.beforeIdx >= 0 && setPage.dispIdx === setPage.beforeIdx + 1 && setPage.afterIdx === setPage.dispIdx + 1,
+       setPage.beforeIdx >= 0 && setPage.dispIdx > setPage.beforeIdx && setPage.afterIdx > setPage.dispIdx,
        JSON.stringify(setPage));
+    ok('① 「外观」卡存在（1.0.33 主题模式入口）',
+       setPage.titles.indexOf('外观') >= 0, JSON.stringify(setPage.titles));
     ok('① 「显示」卡内含 ldToggleCompact 开关', setPage.hasSwitch, '');
     ok('① 开关默认关闭（无 .on）', setPage.switchOn === false, '');
     ok('① 开关文案清晰', /紧凑模式/.test(setPage.label), setPage.label);

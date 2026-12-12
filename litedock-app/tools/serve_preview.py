@@ -36,7 +36,18 @@ MOCK = r"""
             if (!h['X-LiteDock-Token']) return resolve({ status: 401, data: '{"code":"NEED_AUTH"}' });
             return resolve({ status: 200, data: JSON.stringify({ ok: true, name: STATE.info.name }) });
           }
-          if (p.indexOf('/api/state') >= 0) return resolve({ status: 200, data: JSON.stringify(STATE) });
+          /* 1.0.33：外观模式 / 主题的写回。POST /api/config 存到内存，
+             之后的 /api/state 合并回去 —— 这样「APP 切主题 → 刷新仍是新主题」
+             在浏览器里能真实回放（服务端 save_config 整份替换，这里用合并近似）。 */
+          if (p.indexOf('/api/config') >= 0 && o.method === 'POST') {
+            try { window.__ldSavedConfig = JSON.parse(o.data || '{}'); } catch (e) {}
+            return resolve({ status: 200, data: JSON.stringify({ ok: true }) });
+          }
+          if (p.indexOf('/api/state') >= 0) {
+            var st = JSON.parse(JSON.stringify(STATE));
+            if (window.__ldSavedConfig) st.config = Object.assign({}, st.config || {}, window.__ldSavedConfig);
+            return resolve({ status: 200, data: JSON.stringify(st) });
+          }
           if (p.indexOf('/api/backups') >= 0) return resolve({ status: 200, data: JSON.stringify({ ok: true, backups: window.__ldBackups || [] }) });
           // 1.0.17：/api/container/<id>/check 结果可注入（学 __ldBackups 惯例）——
           // verify_117 用它回放「已是最新 / 发现新镜像」两分支；不注入时默认已是最新

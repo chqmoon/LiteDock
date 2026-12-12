@@ -22,28 +22,55 @@
     function c(x) { return ('0' + Math.round(Math.max(0, Math.min(255, x * factor))).toString(16)).slice(-2); }
     return '#' + c(r) + c(g) + c(b);
   }
+  /* 1.0.33 淡雅渐变用：把颜色向白色插值（不是简单乘系数）。
+     shade() 只是等比缩放，饱和棕色乘 1.06 仍是深棕 —— 浅色主题需要的是「褪色感」，
+     所以这里按比例向白色混合：amount=0.45 表示混 45% 的白。 */
+  function tint(hex, amount) {
+    var h = String(hex || '').replace('#', '');
+    if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+    if (!/^[0-9a-f]{6}$/i.test(h)) return '#e9e6e1';
+    var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    var t = Math.max(0, Math.min(1, amount));
+    /* ★ 注意括号：.toString(16) 必须绑在 Math.round(...) 的【数字】结果上。
+       写成 ('0' + Math.round(...)).toString(16) 的话，字符串的 toString 会忽略
+       radix 参数直接返回自身，'0229' → slice(-2) → '29'，颜色全错。 */
+    function c(x) { return ('0' + Math.round(x + (255 - x) * t).toString(16)).slice(-2); }
+    return '#' + c(r) + c(g) + c(b);
+  }
   /* 全局统一分配：先锁定各分组显式配的强调色，没配（或仍是默认色）的再从调色板
-     挑一个未被占用、彼此不同的色。只按 key 哈希会撞色（APP 曾实测两个组都分到 #e0674c）。 */
+     挑一个未被占用、彼此不同的色。只按 key 哈希会撞色（APP 曾实测两个组都分到 #e0674c）。
+     1.0.33 主题模式：改用主题自带协调色盘，且忽略分组自定义强调色 ——
+     主题模式要求所有视觉元素统一，分组色由主题裁决。 */
   function assignGroupThemes(keys, groupsCfg, globalAccent) {
+    var themed = themeMode();
+    var palette = themed ? (window.LDThemes.groupPalette(currentThemeKey()) || []) : GROUP_PALETTE;
+    if (!palette.length) palette = GROUP_PALETTE;
     var used = {}, i, k, g, a;
     for (i = 0; i < keys.length; i++) {
       g = groupsCfg[keys[i]] || {}; a = String(g.accent || '').toLowerCase();
-      if (a && DEFAULT_ACCENTS.indexOf(a) < 0 && !g.image) used[a] = 1;
+      if (!themed && a && DEFAULT_ACCENTS.indexOf(a) < 0 && !g.image) used[a] = 1;
     }
     var themes = {};
     for (i = 0; i < keys.length; i++) {
       k = keys[i]; g = groupsCfg[k] || {}; themes[k] = '';
+      if (themed) {
+        /* 主题模式：分组背景图与自定义强调色都由主题接管 ——
+           即使该分组设过自定义背景图，主题模式下也一律改用主题协调色盘，
+           否则视觉不统一（配置仍保留，切回自定义模式原样恢复）。 */
+        themes[k] = palette[(i + palette.length) % palette.length];
+        continue;
+      }
       if (g.image) continue;                       /* 有自定义背景图：保留原图与原色 */
       a = String(g.accent || globalAccent || '').toLowerCase();
       if (a && DEFAULT_ACCENTS.indexOf(a) < 0) { themes[k] = g.accent; continue; }
       var s = String(k), h = 0;
       for (var j = 0; j < s.length; j++) h = (h * 31 + s.charCodeAt(j)) >>> 0;
       var chosen = '';
-      for (var n = 0; n < GROUP_PALETTE.length; n++) {
-        var cand = GROUP_PALETTE[(h + n) % GROUP_PALETTE.length];
+      for (var n = 0; n < palette.length; n++) {
+        var cand = palette[(h + n) % palette.length];
         if (!used[cand]) { chosen = cand; break; }
       }
-      if (!chosen) chosen = GROUP_PALETTE[h % GROUP_PALETTE.length];
+      if (!chosen) chosen = palette[h % palette.length];
       used[chosen] = 1; themes[k] = chosen;
     }
     return themes;
@@ -142,6 +169,11 @@
       title: "LiteDock", subtitle: "NAS容器管理",
       wallpaper: BUILTIN_WALLS[0].url, wallpaperBlur: 0, wallpaperMask: 0.18, wallpaperBrightness: 1,
       cardOpacity: 0.68, cardRadius: 20, accent: "#7c8cff", columns: 3, compact: false,
+      /* 1.0.33 外观模式与预设主题。必须写进 defaults() ——
+         load() 用 Object.assign(defaults(), 后端 config) 合并，若此处缺键，
+         后端 config 里没有该键时会被 defaults 的 undefined 覆盖，
+         15 秒自动刷新就会把用户刚选的主题模式重置掉。 */
+      appearanceMode: "custom", theme: "morandi",
       groups: { tools: { label: "常用服务", accent: "#7c8cff", blur: 6, mask: .12, image: "", order: 0 } },
       containerGroups: {}, icons: {}, hidden: [],
       cardBackgrounds: {}, links: {}, linksWan: {}, httpsPorts: [443, 5001, 8443, 9443],
@@ -297,24 +329,71 @@
   }
 
   /* ---------------- 外观应用 ---------------- */
+  /* 1.0.33 主题模式：appearanceMode = "theme" 时由预设主题统一接管视觉层；
+     = "custom"（默认）时走原有逐项自定义逻辑，行为与之前完全一致。
+     关键约束：主题只在渲染层接管，绝不写回/覆盖用户的自定义配置 ——
+     切回 custom 时壁纸、背景图、强调色、透明度、圆角、分组配色原样还在。 */
+  function themeMode() {
+    return (state.config.appearanceMode === "theme") && !!(window.LDThemes && window.LDThemes.has(state.config.theme));
+  }
+  function currentThemeKey() {
+    var k = state.config.theme;
+    return (window.LDThemes && window.LDThemes.has(k)) ? k : window.LDThemes.DEFAULT_THEME;
+  }
+  /* 把主题的 37 个语义变量写进 :root，CSS 全部走变量取值 */
+  function applyThemeVars() {
+    var r = document.documentElement.style;
+    var vars = window.LDThemes.get(currentThemeKey());
+    Object.keys(vars).forEach(function (k) {
+      r.setProperty("--" + k, vars[k]);
+    });
+  }
+  /* 自定义模式下必须把主题变量清干净，否则会残留上一次主题的配色。
+     清完回到 :root 的默认值 —— 正是自定义模式原本的取值。 */
+  function clearThemeVars() {
+    var r = document.documentElement.style;
+    window.LDThemes.varKeys().forEach(function (k) { r.removeProperty("--" + k); });
+  }
+  function applyThemeBodyClass() {
+    var body = document.body;
+    body.classList.remove("theme-on");
+    ["morandi", "aurora", "tech", "sakura", "film"].forEach(function (k) { body.classList.remove("theme-" + k); });
+    if (!themeMode()) return;
+    body.classList.add("theme-on");
+    body.classList.add("theme-" + currentThemeKey());
+  }
+
   function applyConfig() {
     var c = state.config, r = document.documentElement.style;
-    r.setProperty("--wall", 'url("' + c.wallpaper + '")');
-    r.setProperty("--wall-blur", (c.wallpaperBlur || 0) + "px");
-    r.setProperty("--wall-mask", c.wallpaperMask == null ? .34 : c.wallpaperMask);
-    r.setProperty("--wall-bright", c.wallpaperBrightness || 1);
-    r.setProperty("--glass", "rgba(255,255,255," + (c.cardOpacity == null ? .68 : c.cardOpacity) + ")");
-    r.setProperty("--glass-strong", "rgba(255,255,255," + Math.min(.96, (c.cardOpacity == null ? .68 : c.cardOpacity) + .18) + ")");
-    r.setProperty("--glass-chip", "rgba(255,255,255," + Math.max(.3, (c.cardOpacity == null ? .68 : c.cardOpacity) - .12) + ")");
-    r.setProperty("--accent", c.accent || "#7c8cff");
-    r.setProperty("--radius", (c.cardRadius || 20) + "px");
+    var themed = themeMode();
+    if (themed) {
+      /* 主题模式：视觉层整体交给主题 */
+      applyThemeVars();
+      applyThemeBodyClass();
+    } else {
+      clearThemeVars();
+      applyThemeBodyClass();
+    }
+    /* 主题模式下这几个自定义视觉项由主题裁决，不能再被自定义值覆盖
+       （否则主题的强调色/底色/圆角会被写回旧的自定义值）。 */
+    if (!themed) {
+      r.setProperty("--wall", 'url("' + c.wallpaper + '")');
+      r.setProperty("--wall-blur", (c.wallpaperBlur || 0) + "px");
+      r.setProperty("--wall-mask", c.wallpaperMask == null ? .34 : c.wallpaperMask);
+      r.setProperty("--wall-bright", c.wallpaperBrightness || 1);
+      r.setProperty("--glass", "rgba(255,255,255," + (c.cardOpacity == null ? .68 : c.cardOpacity) + ")");
+      r.setProperty("--glass-strong", "rgba(255,255,255," + Math.min(.96, (c.cardOpacity == null ? .68 : c.cardOpacity) + .18) + ")");
+      r.setProperty("--glass-chip", "rgba(255,255,255," + Math.max(.3, (c.cardOpacity == null ? .68 : c.cardOpacity) - .12) + ")");
+      r.setProperty("--accent", c.accent || "#7c8cff");
+      r.setProperty("--radius", (c.cardRadius || 20) + "px");
+    }
     r.setProperty("--cols", c.columns || 3);
     document.body.setAttribute("data-cols", String(c.columns || 3));
     $("#brandTitle").textContent = c.title || "LiteDock";
     $("#brandSub").textContent = c.subtitle || "NAS容器管理";
-    // 顶部状态栏背景（1.0.5）
+    // 顶部状态栏背景（1.0.5）—— 1.0.33：主题模式由主题接管，忽略自定义顶栏背景图
     var tb = c.topbar || {};
-    var tbOn = !!tb.image;
+    var tbOn = !!tb.image && !themed;
     r.setProperty("--tb-bg", tbOn ? 'url("' + tb.image + '")' : "none");
     r.setProperty("--tb-blur", (tb.blur == null ? 6 : tb.blur) + "px");
     r.setProperty("--tb-mask", tbOn ? (tb.mask == null ? .3 : tb.mask) : 0);
@@ -548,7 +627,7 @@
     /* 1.0.20：项目折叠卡与单容器卡同样支持卡片背景——取项目里第一个容器在
        「编辑卡片背景」里配的图；项目是整体单位，背景对折叠卡与展开子卡一致。 */
     var cbg = (state.config.cardBackgrounds || {})[first.name] || {};
-    var hasBg = !!cbg.image;
+    var hasBg = !!cbg.image && !themeMode();
     var ctStyle = "--state-color:" + color + ";--icon-bg:" + iconBg(first) +
       ";--ct-blur:" + (cbg.blur == null ? 6 : Number(cbg.blur) || 0) + "px" +
       ";--ct-mask:" + (cbg.mask == null ? .42 : Number(cbg.mask) || 0);
@@ -574,6 +653,7 @@
         '<div class="bar' + (memPct > 80 ? " warn" : "") + '"><i style="width:' + memPct + '%"></i></div></div>' +
       "</div>";
     return '<article class="ct project-card' + (expanded ? " is-expanded" : "") + (hasBg ? " has-bg" : "") +
+      (pInfo.warn ? " has-warn" : "") +
         '" draggable="true" data-projname="' +
         esc(p) + '" data-gkey="' + esc(gk) + '" title="按住卡片可整体拖到其它分组" style="' + ctStyle + '">' +
       ctBg +
@@ -609,12 +689,22 @@
     /* 1.0.25：无图分组用主题色渐变背景（与 APP 同款暮色），有图分组保留原图。
        has-bg 类让标题走白字（CSS 已有 .group.has-bg 系列规则），视觉与 APP 对齐。 */
     var theme = (groupThemes || {})[k] || "";
-    var autoBg = !g.image && !!theme;
+    /* 主题模式：忽略分组自定义背景图，统一走主题协调渐变 */
+    var gImage = themeMode() ? "" : (g.image || "");
+    var autoBg = !gImage && !!theme;
     var accentColor = theme || g.accent || state.config.accent || "#7c8cff";
+    /* 1.0.33 主题模式：浅色主题用「淡雅渐变 + 深色标题」，深色主题用「深色渐变 + 白字」。
+       沿用浅色主题时若仍套用深色渐变，容器卡片浮在浓色块上会显得沉重，与清新调性不符。 */
+    var lightGroup = autoBg && themeMode() && window.LDThemes.groupStyle(currentThemeKey()) === "light";
     var style = "--g-blur:" + (g.blur == null ? 6 : g.blur) + "px;--g-mask:" + (g.mask == null ? (autoBg ? .18 : 0) : g.mask) +
-      ";--g-accent:" + esc(accentColor) + ";--g-op:" + (g.image || autoBg ? 1 : 0);
-    var bg = g.image ? "background-image:url('" + esc(g.image) + "')"
-      : (autoBg ? "background:linear-gradient(135deg," + theme + " 0%," + shade(theme, .62) + " 46%," + shade(theme, .32) + " 100%)" : "");
+      ";--g-accent:" + esc(accentColor) + ";--g-op:" + (gImage || autoBg ? 1 : 0);
+    var bg = gImage ? "background-image:url('" + esc(gImage) + "')"
+      : (autoBg
+        ? (lightGroup
+          /* 淡雅渐变：同色系向白褪色，容器卡片靠阴影分层而非靠对比 */
+          ? "background:linear-gradient(135deg," + tint(theme, .58) + " 0%," + tint(theme, .46) + " 48%," + tint(theme, .34) + " 100%)"
+          : "background:linear-gradient(135deg," + theme + " 0%," + shade(theme, .62) + " 46%," + shade(theme, .32) + " 100%)")
+        : "");
     // 1.0.7：分组级折叠。收起后整组只剩标题栏；搜索时自动展开，保证搜到的容器一定看得见。
     var folded = !q && isCollapsed(k);
     var collapse = !!state.config.collapseProjects && !q;
@@ -636,7 +726,13 @@
     }
     var grid = cards.length ? cards.join("") :
       '<div class="group-empty">把容器卡片拖到这里，或在「编辑分组」里手动指派</div>';
-    return '<section class="group' + (g.image || autoBg ? " has-bg" : "") + (folded ? " is-collapsed" : "") +
+    /* has-bg 会让标题走白字（为深色背景图设计）。浅色主题的淡雅分组不用它，
+       标题保持 var(--ink) 深色，才配得上清新底色。
+       ★ 自定义模式（lightGroup 恒 false）行为与之前完全一致。 */
+    var bgCls = autoBg ? " has-bg" : "";
+    if (lightGroup) bgCls = "";
+    if (gImage) bgCls = " has-bg";
+    return '<section class="group' + bgCls + (folded ? " is-collapsed" : "") +
         '" data-group="' + esc(k) + '" style="' + style + '">' +
       '<div class="group-bg" style="' + bg + '"></div><div class="group-mask"></div>' +
       '<div class="group-inner">' +
@@ -773,7 +869,11 @@
            (!inProject && !isSelf ?
              '<button class="op danger" data-act="upgrade" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '">升级</button>' : '');
     var cbg = (state.config.cardBackgrounds || {})[c.name] || {};
-    var hasBg = !!cbg.image;
+    /* 1.0.33 主题模式：卡片背景图由主题接管（配置保留，切回自定义模式原样恢复） */
+    var hasBg = !!cbg.image && !themeMode();
+    /* 1.0.33 卡片直观化⑤：健康异常容器加异常标记（主题模式下显示红色描边 +「异常」标签）。
+       判定口径与项目卡 projectStatusInfo 一致：非 running 或 status 含 unhealthy 即异常。 */
+    var isWarn = c.state !== "running" || /unhealthy/i.test(String(c.status || ""));
     var ctStyle = "--state-color:" + color + ";--icon-bg:" + iconBg(c) +
       ";--ct-blur:" + (cbg.blur == null ? 6 : Number(cbg.blur) || 0) + "px" +
       ";--ct-mask:" + (cbg.mask == null ? .42 : Number(cbg.mask) || 0);
@@ -781,6 +881,7 @@
       ? '<div class="ct-bg" style="background-image:url(\'' + esc(cbg.image) + '\')"></div><div class="ct-mask"></div>'
       : "";
     return '<article class="ct' + (running || paused ? "" : " is-stopped") + (hasBg ? " has-bg" : "") +
+      (isWarn ? " has-warn" : "") +
       (inProject ? ' in-project' : '') +
       '" draggable="' + (inProject ? "false" : "true") + '"' +
       (inProject ? ' data-inproject="1" title="项目内的容器请拖动外层「项目卡」整体移动"' :
@@ -811,7 +912,14 @@
       state.data = d;
       state.assets = d.assets || { wallpaper: [], icon: [], card: [] };
       // 有未保存的改动时保留本地预览，避免 15 秒自动刷新把设置冲掉
-      if (!state.dirty) state.config = Object.assign(defaults(), d.config || {});
+      if (!state.dirty) {
+        state.config = Object.assign(defaults(), d.config || {});
+        /* 1.0.33：后端 config 缺 appearanceMode/theme 时（老配置或脏值）兜底成默认值，
+           避免 undefined 让主题模式判定失效、或自动刷新把模式重置。 */
+        if (state.config.appearanceMode !== "theme" && state.config.appearanceMode !== "custom")
+          state.config.appearanceMode = "custom";
+        if (!window.LDThemes.has(state.config.theme)) state.config.theme = window.LDThemes.DEFAULT_THEME;
+      }
       applyConfig(); renderSummary(); renderBoard();
       if (state.tab === "icon" || state.tab === "wall" || state.tab === "group") renderDrawer();
     }).catch(function () {
@@ -1000,11 +1108,15 @@
     var c = state.config, body = $("#drawerBody");
     buildSettingsProjects();
     if (state.tab === "wall") {
+      /* 1.0.33：主题模式下壁纸与壁纸效果由主题接管，锁定不可编辑；
+         站点标题/副标题属于内容而非视觉，不锁定。 */
+      var wallLocked = themeMode();
       body.innerHTML =
-        '<div class="sec"><h3>内置壁纸</h3><div class="wall-grid">' + wallThumbs("wall") + "</div>" +
+        (wallLocked ? '<div class="locked-note"><b>主题模式已接管壁纸</b><span>当前使用预设主题的视觉基底，壁纸与其效果参数已锁定。切回「自定义模式」即可继续调整，你的壁纸设置一直保留着。</span></div>' : "") +
+        '<div class="sec' + (wallLocked ? " locked-sec" : "") + '"><h3>内置壁纸</h3><div class="wall-grid">' + wallThumbs("wall") + "</div>" +
           '<label class="btn wide" style="cursor:pointer">上传自定义壁纸<input type="file" accept="image/*" hidden data-upload="wallpaper"></label>' +
           '<div class="hint">壁纸存于容器 <code>/app/data/uploads/wallpaper/</code>，映射到你在 Compose 里挂载的数据目录（即 <code>./data</code>），重建容器不会丢。</div></div>' +
-        '<div class="sec"><h3>壁纸效果</h3>' +
+        '<div class="sec' + (wallLocked ? " locked-sec" : "") + '"><h3>壁纸效果</h3>' +
           rangeField("模糊", "wallpaperBlur", 0, 20, 1, "px") +
           rangeField("暗色遮罩", "wallpaperMask", 0, .8, .02, "") +
           rangeField("亮度", "wallpaperBrightness", .5, 1.5, .05, "") +
@@ -1020,8 +1132,39 @@
       var tbOpts = tbPool.map(function (w) {
         return '<option value="' + esc(w.url) + '"' + ((tb.image || "") === w.url ? " selected" : "") + ">" + esc(w.name) + "</option>";
       }).join("");
-      body.innerHTML =
-        '<div class="sec"><h3>卡片</h3>' +
+      /* 1.0.33 主题模式：外观模式二选一 + 5 套主题卡（带实时预览）。
+         主题模式下锁定纯外观项（壁纸/不透明度/圆角/强调色/顶栏背景），
+         功能项（列数/合并项目卡/紧凑模式/隐藏容器/分组划分/图标/快捷访问/备份）不受影响。 */
+      var isTheme = themeMode();
+      var modeSec =
+        '<div class="sec"><h3>外观模式</h3>' +
+          '<div class="mode-switch">' +
+            '<button data-lookmode="custom"' + (isTheme ? "" : ' class="on"') + '><b>自定义模式</b><small>壁纸、分组背景、卡片、强调色全部可单独调，适合个性用户</small></button>' +
+            '<button data-lookmode="theme"' + (isTheme ? ' class="on"' : "") + '><b>主题模式</b><small>视觉元素由预设主题统一接管，卡片状态更直观；功能设置不受影响</small></button>' +
+          "</div>" +
+          (isTheme
+            ? '<div class="hint">主题模式已接管配色、纹理与卡片样式。以下纯外观项已锁定（值仍保留，切回自定义模式原样恢复）；列数、合并项目卡、紧凑模式、隐藏容器、分组划分、图标、快捷访问、备份等功能设置照常可用。</div>'
+            : '<div class="hint">自定义模式下你可以自由搭配壁纸、分组背景、卡片透明度与强调色。想让视觉更统一，就切到主题模式挑一套预设主题。</div>') +
+        "</div>";
+      var themeSec = isTheme
+        ? '<div class="sec"><h3>选择主题</h3><div class="theme-grid">' +
+            window.LDThemes.list().map(function (t) {
+              var p = t.preview;
+              return '<button class="theme-card' + (currentThemeKey() === t.key ? " active" : "") + '" data-theme="' + esc(t.key) + '">' +
+                '<div class="theme-preview" style="--tp-bg:' + esc(p.bg) + ";--tp-card:" + esc(p.card) + ";--tp-accent:" + esc(p.accent) + '">' +
+                  '<div class="tp-bg"></div><div class="tp-bar"></div><div class="tp-row"></div><div class="tp-row tp-row2"></div>' +
+                  '<div class="tp-dot"></div><div class="tp-run"></div>' +
+                "</div>" +
+                '<div class="theme-name">' + esc(t.name) + "<small>" + esc(t.en) + "</small></div>" +
+                '<div class="theme-desc">' + esc(t.desc) + "</div>" +
+              "</button>";
+            }).join("") +
+          "</div>" +
+          '<div class="hint">主题全部由 CSS 变量与内联 SVG 实现，不额外占用镜像体积。极光主题保留毛玻璃质感，其余主题走实色卡片基底。</div>' +
+        "</div>"
+        : "";
+      body.innerHTML = modeSec + themeSec +
+        '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>卡片</h3>' +
           rangeField("不透明度", "cardOpacity", .3, .96, .02, "") +
           rangeField("圆角", "cardRadius", 6, 32, 1, "px") +
           '<div class="field"><label>每行列数</label><select data-cfg="columns">' +
@@ -1031,31 +1174,36 @@
           '<div class="hint">开启后，同一个 Docker Compose 项目里的多个容器默认合并成一张卡片，点「展开」看全部；搜索时会自动展开。关掉即恢复每个容器一张卡片。</div>' +
           '<div class="field"><label>紧凑模式</label><input type="checkbox" data-cfg-ck="compact"' + (c.compact ? " checked" : "") + ' style="width:auto"></div>' +
         "</div>" +
-        '<div class="sec"><h3>顶部状态栏</h3>' +
+        '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>顶部状态栏</h3>' +
           '<div class="field"><label>背景图</label><select data-tb="image">' + tbOpts + "</select></div>" +
           '<div class="field"><label>模糊</label><input type="range" min="0" max="20" step="1" value="' + (tb.blur == null ? 6 : tb.blur) + '" data-tb="blur"><span class="val">' + (tb.blur == null ? 6 : tb.blur) + "px</span></div>" +
           '<div class="field"><label>遮罩</label><input type="range" min="0" max="0.8" step="0.02" value="' + (tb.mask == null ? .3 : tb.mask) + '" data-tb="mask"><span class="val">' + (tb.mask == null ? .3 : tb.mask) + "</span></div>" +
           '<label class="btn" style="cursor:pointer">上传背景图<input type="file" accept="image/*" hidden data-upload="card" data-target="topbg"></label>' +
           '<div class="hint">给顶部状态栏单独设背景图，可选内置壁纸或已上传图片；有背景时标题、状态与按钮自动变白保证可读。选「无背景」则沿用全局毛玻璃。</div>' +
         "</div>" +
-        '<div class="sec"><h3>主题色</h3><div class="field"><label>强调色</label><input type="color" data-cfg="accent" value="' + esc(c.accent) + '"><span class="val">' + esc(c.accent) + "</span></div></div>" +
+        '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>主题色</h3><div class="field"><label>强调色</label><input type="color" data-cfg="accent" value="' + esc(c.accent) + '"><span class="val">' + esc(c.accent) + "</span></div></div>" +
         '<div class="sec"><h3>隐藏容器</h3>' + settingsRows().map(function (r) {
           var names = rowNames(r.key);
           var allHidden = names.every(function (n) { return (c.hidden || []).indexOf(n) >= 0; });
           return '<div class="field"><label' + rowTitle(r) + '>' + esc(r.label) + rowTag(r) + '</label><input type="checkbox" data-hide="' + esc(r.key) + '"' + (allHidden ? " checked" : "") + ' style="width:auto"></div>';
         }).join("") + "</div>" + saveRow();
     } else if (state.tab === "group") {
+      /* 1.0.33：主题模式下锁定分组的背景图/模糊/遮罩/强调色（纯视觉），
+         但显示名、分组方式、容器归属（分组划分）照常可改。 */
+      var grpLocked = themeMode();
       var keys = allGroupKeys();
       var cards = keys.map(function (k) {
         var g = (c.groups || {})[k] || {};
         return '<div class="row-card"><div class="rc-head"><b>' + esc(groupLabel(k)) + '</b><small>' + esc(k) + "</small>" +
           (k === DEFAULT_GROUP ? '<small>默认分组</small>' : '<button class="mini-del" data-delgroup="' + esc(k) + '">删除分组</button>') + "</div>" +
           '<div class="field"><label>显示名</label><input type="text" data-g="label" data-k="' + esc(k) + '" value="' + esc(g.label || "") + '" placeholder="' + esc(groupLabel(k)) + '"></div>' +
+          '<div class="sec' + (grpLocked ? " locked-sec" : "") + '" style="margin:6px 0 0">' +
           '<div class="field"><label>背景图</label><input type="text" data-g="image" data-k="' + esc(k) + '" value="' + esc(g.image || "") + '" placeholder="留空则无背景"></div>' +
           '<div class="field"><label>背景模糊</label><input type="range" min="0" max="20" step="1" value="' + (g.blur == null ? 6 : g.blur) + '" data-g="blur" data-k="' + esc(k) + '"><span class="val">' + (g.blur == null ? 6 : g.blur) + "px</span></div>" +
           '<div class="field"><label>背景遮罩</label><input type="range" min="0" max="0.8" step="0.02" value="' + (g.mask == null ? .12 : g.mask) + '" data-g="mask" data-k="' + esc(k) + '"><span class="val">' + (g.mask == null ? .12 : g.mask) + "</span></div>" +
           '<div class="field"><label>强调色</label><input type="color" data-g="accent" data-k="' + esc(k) + '" value="' + esc(g.accent || c.accent) + '"></div>' +
           '<label class="btn" style="cursor:pointer">上传分组背景<input type="file" accept="image/*" hidden data-upload="card" data-k="' + esc(k) + '"></label>' +
+          "</div>" +
         "</div>";
       }).join("");
       var bindRows = settingsRows().map(function (r) {
@@ -1222,8 +1370,31 @@
     if (eg) return openDrawer("group");
     var w = t.closest("[data-wall]");
     if (w) {
+      if (themeMode()) { toast("主题模式下壁纸已锁定，切回自定义模式可继续更换", "err"); return; }
       state.config.wallpaper = w.dataset.wall; state.dirty = true; applyConfig();
       $("#drawerBody").querySelectorAll(".wall-item").forEach(function (x) { x.classList.toggle("active", x === w); });
+      return;
+    }
+    /* 1.0.33 外观模式切换：自定义 ↔ 主题。
+       只改 appearanceMode，不动任何自定义值 —— 切回自定义时原样恢复。 */
+    var lm = t.closest("[data-lookmode]");
+    if (lm) {
+      state.config.appearanceMode = lm.dataset.lookmode;
+      state.dirty = true;
+      applyConfig(); renderBoard(); renderDrawer();
+      toast(lm.dataset.lookmode === "theme" ? "已切换到主题模式" : "已切换到自定义模式");
+      return;
+    }
+    /* 1.0.33 选择预设主题 */
+    var th = t.closest("[data-theme]");
+    if (th) {
+      var tk = th.dataset.theme;
+      if (!window.LDThemes.has(tk)) return;
+      state.config.theme = tk;
+      state.appearanceModeTheme = true;
+      state.dirty = true;
+      applyConfig(); renderBoard(); renderDrawer();
+      toast("已应用主题：" + window.LDThemes.list().filter(function (x) { return x.key === tk; })[0].name);
       return;
     }
     var del = t.closest("[data-delicon]");
@@ -1349,6 +1520,18 @@
   });
   $("#search").addEventListener("input", function (e) { state.query = e.target.value; renderBoard(); });
 
+  /* 1.0.33 主题模式：JS 层兜底拦截对「被锁定纯外观项」的修改。
+     UI 上这些控件已置灰不可编辑，这里再挡一道 —— 防止粘贴/脚本/未来新增入口绕过。
+     ★ 关键：拦截只是「不改值」，绝不回写、不清除用户的自定义配置。 */
+  var LOCKED_CFG_KEYS = ["wallpaper", "wallpaperBlur", "wallpaperMask", "wallpaperBrightness",
+                         "cardOpacity", "cardRadius", "accent"];
+  var LOCKED_GROUP_KEYS = ["image", "blur", "mask", "accent"];
+  var LOCKED_TB_KEYS = ["image", "blur", "mask"];
+  function lockedVisualHit(key) {
+    if (!themeMode()) return false;
+    return LOCKED_CFG_KEYS.indexOf(key) >= 0;
+  }
+
   // 配置表单：即时预览
   $("#drawerBody").addEventListener("input", function (e) {
     var el = e.target, k = el.dataset.cfg;
@@ -1357,6 +1540,11 @@
         el.dataset.https !== undefined ||
         el.dataset.tb !== undefined) state.dirty = true;
     if (k) {
+      if (lockedVisualHit(k)) {
+        toast("主题模式下该外观项已锁定，切回自定义模式可继续调整", "err");
+        el.value = state.config[k];   /* 还原控件显示，不动已存的值 */
+        return;
+      }
       var v = el.type === "range" ? parseFloat(el.value) : el.value;
       if (k === "columns" || k === "cardRadius") v = parseInt(v, 10);
       state.config[k] = v; applyConfig();
@@ -1368,6 +1556,11 @@
     var gk = el.dataset.g;
     if (gk) {
       var key = el.dataset.k;
+      if (themeMode() && LOCKED_GROUP_KEYS.indexOf(gk) >= 0) {
+        toast("主题模式下分组外观已锁定，分组名称与划分仍可修改", "err");
+        renderDrawer();
+        return;
+      }
       state.config.groups = state.config.groups || {};
       state.config.groups[key] = state.config.groups[key] || {};
       var v2 = el.type === "range" ? parseFloat(el.value) : el.value;
@@ -1378,6 +1571,11 @@
     }
     var tbk = el.dataset.tb;
     if (tbk) {
+      if (themeMode() && LOCKED_TB_KEYS.indexOf(tbk) >= 0) {
+        toast("主题模式下顶部状态栏外观已锁定", "err");
+        renderDrawer();
+        return;
+      }
       state.config.topbar = state.config.topbar || {};
       var tbv = el.type === "range" ? parseFloat(el.value) : el.value;
       state.config.topbar[tbk] = tbv;
@@ -1395,6 +1593,7 @@
     }
     var cbk = el.dataset.ctbg;
     if (cbk && el.tagName !== "SELECT") {
+      if (themeMode()) { toast("主题模式下卡片背景已锁定，切回自定义模式可继续设置", "err"); renderDrawer(); return; }
       var cbNames = rowNames(el.dataset.k);
       state.config.cardBackgrounds = state.config.cardBackgrounds || {};
       cbNames.forEach(function (n) {
