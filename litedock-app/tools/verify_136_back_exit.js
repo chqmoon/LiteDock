@@ -1,4 +1,4 @@
-/* APP 1.0.32 返回体验专项验证
+/* APP 1.0.33 返回体验专项验证
    ① 静态：根守卫 / 双击退出 / 原生退出通道 / 守卫复位重压 / onShow 错帧
    ② 逻辑回放：3 秒窗口与超时重置判定
    ③ 浏览器 CDP【真机等价环境】：
@@ -25,12 +25,12 @@ function ok(name, cond, extra) {
 }
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 
-console.log('=== APP 1.0.32 返回跟手 + 双击退出（真机通道）专项 ===\n');
+console.log('=== APP 1.0.33 返回跟手 + 双击退出（真机通道）专项 ===\n');
 const shim = read(path.join(WWW, 'js', 'wx-shim.js'));
 
 /* ---------- ① 静态机制 ---------- */
 console.log('--- ① 静态机制 ---');
-ok('① 版本 1.0.32', /LD\.APP_VERSION = '1\.0\.32'/.test(shim));
+ok('① 版本 1.0.33', /LD\.APP_VERSION = '1\.0\.33'/.test(shim));
 ok('① 首页根守卫函数 + 启动调用',
   /function ensureRootGuard\(\)/.test(shim) && /ldRootGuard/.test(shim) &&
   /show\('index', \{\}, false\);\s*\n\s*ensureRootGuard\(\)/.test(shim));
@@ -38,11 +38,11 @@ ok('① 双击退出三要素（lastBackAt / 3 秒窗 / exitApp）',
   /var lastBackAt = 0/.test(shim) && /BACK_EXIT_MS = 3000/.test(shim) &&
   /function exitApp\(\)/.test(shim));
 ok('① 提示文案「再按一次退出」', /showExitHint[\s\S]{0,120}再按一次退出/.test(shim));
-ok('① 【1.0.32 真机修复】exitApp 优先走 nativeCallback 原生直达',
+ok('① 【1.0.33 真机修复】exitApp 优先走 nativeCallback 原生直达',
   /C\.nativeCallback\('App', 'exitApp', \{\}\)/.test(shim) &&
   /C\.nativeCallback/.test(shim) &&
   /function exitApp\(\)[\s\S]{0,900}C\.nativeCallback\('App', 'exitApp', \{\}\)[\s\S]{0,400}C\.Plugins\.App/.test(shim));
-ok('① 【1.0.32】退出通道有可见诊断（不再静默失败）',
+ok('① 【1.0.33】退出通道有可见诊断（不再静默失败）',
   /lastChannel/.test(shim) && /退出通道不可用/.test(shim));
 ok('① 【1.0.30 修复】守卫消费后复位并重压（保留）',
   /function rearmRootGuard\(\)/.test(shim) &&
