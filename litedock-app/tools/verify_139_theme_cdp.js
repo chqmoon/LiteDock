@@ -1,4 +1,4 @@
-/* LiteDock 1.0.33 主题模式 —— 真实浏览器（CDP）验证
+/* LiteDock 1.0.34 主题模式 —— 真实浏览器（CDP）验证
  *
  * 与既有 verify_* 同款做法：起真实 Chrome、连真实 CDP、走真实 DOM 事件，
  * 读 getComputedStyle 拿浏览器实际算出的颜色，而不是读源码字符串自证。
@@ -6,7 +6,7 @@
  * 覆盖：
  *  1. 默认（未设 appearanceMode）→ body 无 theme-on，壁纸层可见，走自定义模式
  *  2. 切到主题模式 → body 挂 theme-on + theme-<key>，壁纸层隐藏
- *  3. 5 套主题逐一切换 → 强调色/页面底色/文字色实际生效且互不相同
+ *  3. 6 套主题逐一切换 → 强调色/页面底色/文字色实际生效且互不相同
  *  4. 卡片直观化实际生效：状态条宽度 4px、停止态透明度、状态圆点存在
  *  5. 切回自定义模式 → 变量清空、壁纸层恢复、卡片状态条回到 3px
  */
@@ -84,7 +84,7 @@ async function waitFor(fn, timeout, label) {
       return n > 0;
     }, 20000, 'cards rendered');
 
-    console.log('=== LiteDock 1.0.33 主题模式 —— 真实浏览器（CDP）验证 ===\n');
+    console.log('=== LiteDock 1.0.34 主题模式 —— 真实浏览器（CDP）验证 ===\n');
 
     // ---- 1. 默认模式：自定义，壁纸可见 ----
     console.log('[1] 默认模式（未开启主题）');
@@ -142,16 +142,16 @@ async function waitFor(fn, timeout, label) {
       };
     })()`);
     ok('① body 挂上 theme-on', th.themeOn === true, th.bodyClass);
-    ok('② 挂上具体主题类 theme-<key>', /theme-(morandi|aurora|tech|sakura|film)/.test(th.bodyClass), th.bodyClass);
+    ok('② 挂上具体主题类 theme-<key>', /theme-(obsidian|mica|neon|citrus|graphite|ink)/.test(th.bodyClass), th.bodyClass);
     ok('③ 壁纸层在主题模式下隐藏', th.wallDisplay === 'none', th.wallDisplay);
     ok('④ 强调色被主题接管', th.accent && th.accent !== '#7c8cff', th.accent);
     ok('⑤ 页面底色被主题接管', th.bg && th.bg !== '#111a2c', th.bg);
     ok('⑥ 文字色被主题接管', th.ink && th.ink !== '#20263a', th.ink);
     ok('⑦ 状态条加粗到 4px（卡片直观化①）', th.stateBar === '4px', th.stateBar);
 
-    // ---- 3. 5 套主题逐一切换 ----
-    console.log('\n[3] 5 套主题逐一切换（真实点击主题卡）');
-    const keys = ['morandi', 'aurora', 'tech', 'sakura', 'film'];
+    // ---- 3. 6 套主题逐一切换 ----
+    console.log('\n[3] 6 套主题逐一切换（真实点击主题卡）');
+    const keys = ['obsidian', 'mica', 'neon', 'citrus', 'graphite', 'ink'];
     const seen = {};
     for (const k of keys) {
       await evalJs(`(() => {
@@ -181,7 +181,7 @@ async function waitFor(fn, timeout, label) {
       seen[k] = v.accent;
     }
     const accents = Object.values(seen);
-    ok('5 套主题强调色互不相同', new Set(accents).size === 5, accents.join(' '));
+    ok('6 套主题强调色互不相同', new Set(accents).size === 6, accents.join(' '));
 
     // ---- 4. 卡片直观化实测 ----
     console.log('\n[4] 卡片直观化实测');
@@ -242,7 +242,7 @@ async function waitFor(fn, timeout, label) {
       };
     })()`);
     ok('① theme-on 类已移除', back.themeOn === false, back.bodyClass);
-    ok('② 主题类已全部移除', !/theme-(morandi|aurora|tech|sakura|film)/.test(back.bodyClass), back.bodyClass);
+    ok('② 主题类已全部移除', !/theme-(obsidian|mica|neon|citrus|graphite|ink)/.test(back.bodyClass), back.bodyClass);
     ok('③ 壁纸层恢复显示', back.wallDisplay === 'block', back.wallDisplay);
     ok('④ 强调色还原为原值', back.accent === '#7c8cff', back.accent);
     ok('⑤ 页面底色还原', back.bg === '#111a2c', back.bg);

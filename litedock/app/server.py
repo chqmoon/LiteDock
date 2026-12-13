@@ -44,7 +44,7 @@ WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PORT = int(os.environ.get("PORT", "8000"))
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
-APP_VERSION = "1.0.33"
+APP_VERSION = "1.0.34"
 
 # 访问密码（部署时通过环境变量设定）。留空 = 不启用门禁（兼容现状）。
 # 启用后，所有 /api/* 请求必须带正确的 X-LiteDock-Token 头，否则返回 401。
@@ -70,7 +70,7 @@ DEFAULT_CONFIG = {
     # theme=主题模式（视觉由预设主题统一接管，锁定纯外观项，功能设置不受影响）。
     # 主题模式只在渲染层接管，不覆盖任何自定义配置 —— 切回 custom 原样恢复。
     "appearanceMode": "custom",
-    "theme": "morandi",   # 预设主题 key，默认莫兰迪
+    "theme": "obsidian",   # 预设主题 key（1.0.34 六套：obsidian/mica/neon/citrus/graphite/ink；旧 key 兼容映射）
     # 1.0.3：新部署默认把全部容器集中到「常用服务」；groupMode=project 恢复旧行为
     "groups": {"tools": {"label": "常用服务", "accent": "#7c8cff", "blur": 6,
                         "mask": 0.12, "image": "", "order": 0}},

@@ -1,4 +1,4 @@
-/* LiteDock 1.0.33 主题模式 —— APP 端真实浏览器（CDP）验证
+/* LiteDock 1.0.34 主题模式 —— APP 端真实浏览器（CDP）验证
  *
  * 与 Web 端 verify_139_theme_cdp.js 同款做法：起真实 Chrome、连真实 CDP、
  * 走真实 DOM 事件链（element.click() 触发 wx-shim 的委托监听），
@@ -7,7 +7,7 @@
  * 覆盖：
  *  1. 默认（服务端 config 无 appearanceMode）→ 无 theme-on，走自定义模式
  *  2. 设置页「外观」卡片 → 切主题模式 → body 挂 theme-on + theme-<key>
- *  3. 5 套主题逐一点击切换 → 强调色 / 页面底色 / 文字色实际生效且互不相同
+ *  3. 6 套主题逐一点击切换 → 强调色 / 页面底色 / 文字色实际生效且互不相同
  *  4. 卡片直观化实际生效：状态条宽度、停止态透明度、状态圆点尺寸、异常描边
  *  5. 壁纸层在主题模式下隐藏
  *  6. 切回自定义 → 变量清空、class 移除、底色回到 fallback 原值
@@ -143,12 +143,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         saved: window.__ldSavedConfig || null
       };
     })()`);
-    ok('B4 切主题模式后 body 挂 theme-on + theme-morandi',
-      r.bodyClass.indexOf('theme-on') >= 0 && r.bodyClass.indexOf('theme-morandi') >= 0, r.bodyClass);
-    ok('B5 语义变量已写入（--accent=莫兰迪 #8f9a8c）', r.accentVar === '#8f9a8c', r.accentVar);
-    ok('B6 页面底色随主题变化 = rgb(233,230,225)', r.rootBg === 'rgb(233, 230, 225)', r.rootBg);
+    ok('B4 切主题模式后 body 挂 theme-on + theme-obsidian',
+      r.bodyClass.indexOf('theme-on') >= 0 && r.bodyClass.indexOf('theme-obsidian') >= 0, r.bodyClass);
+    ok('B5 语义变量已写入（--accent=曜金 #d9b26a）', r.accentVar === '#d9b26a', r.accentVar);
+    ok('B6 页面底色随主题变化 = rgb(11,13,18)', r.rootBg === 'rgb(11, 13, 18)', r.rootBg);
     ok('B7 壁纸层被主题接管（不渲染 / display:none）', r.wall === 'none' || r.wall === 'absent', r.wall);
-    ok('B8 主题模式下 5 张主题卡出现', r.cards === 5, 'theme-card=' + r.cards);
+    ok('B8 主题模式下 6 张主题卡出现', r.cards === 6, 'theme-card=' + r.cards);
     ok('B9 切换已写回服务端 config（appearanceMode=theme）',
       !!(r.saved && r.saved.appearanceMode === 'theme'), JSON.stringify(r.saved && r.saved.appearanceMode));
 
@@ -184,16 +184,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok('C3 ② 停止态卡片降饱和', /saturate\(\s*0?\.55\s*\)/.test(r.stoppedFilter || ''), r.stoppedFilter);
     ok('C4 ③ 状态圆点放大到 2.4vw', near(r.ledW, expectLedW), r.ledW + ' (期望 ' + expectLedW + ')');
     ok('C5 ④ 资源条用主题强调色渐变（accent → accent-2）',
-      r.barBg.indexOf('143, 154, 140') >= 0 && r.barBg.indexOf('179, 171, 156') >= 0, r.barBg);
-    ok('C6 状态色取自主题色盘（莫兰迪 st-run #7d9b7a）', r.stateVar === '#7d9b7a', r.stateVar);
+      r.barBg.indexOf('217, 178, 106') >= 0 && r.barBg.indexOf('240, 212, 154') >= 0, r.barBg);
+    ok('C6 状态色取自主题色盘（曜金 st-run #6fd9a8）', r.stateVar === '#6fd9a8', r.stateVar);
 
-    console.log('\n=== D. 5 套主题逐一切换 ===');
+    console.log('\n=== D. 6 套主题逐一切换 ===');
     const themes = [
-      { key: 'morandi', accent: '#8f9a8c', bg: 'rgb(233, 230, 225)' },
-      { key: 'aurora', accent: '#8b9bff', bg: 'rgb(20, 26, 51)' },
-      { key: 'tech', accent: '#40e0ff', bg: 'rgb(7, 12, 24)' },
-      { key: 'sakura', accent: '#ff5c96', bg: 'rgb(255, 245, 248)' },
-      { key: 'film', accent: '#c2703f', bg: 'rgb(244, 237, 224)' }
+      { key: 'obsidian', accent: '#d9b26a', bg: 'rgb(11, 13, 18)' },
+      { key: 'mica', accent: '#6b86a8', bg: 'rgb(241, 239, 234)' },
+      { key: 'neon', accent: '#00e0d0', bg: 'rgb(16, 10, 34)' },
+      { key: 'citrus', accent: '#f4703c', bg: 'rgb(255, 246, 236)' },
+      { key: 'graphite', accent: '#a3e635', bg: 'rgb(18, 21, 23)' },
+      { key: 'ink', accent: '#b93a32', bg: 'rgb(245, 241, 232)' }
     ];
     const seenAccent = {}, seenBg = {};
     await evalJs("document.querySelector('.ld-tab[data-tab=\"settings\"]').click()");
@@ -217,8 +218,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       ok('D-' + t.key + ' 仅一张选中卡且为自身', v.active === 1 && v.activeKey === t.key, v.active + '/' + v.activeKey);
       seenAccent[t.key] = v.accent; seenBg[t.key] = v.bg;
     }
-    ok('D6 5 套主题底色互不相同', new Set(Object.values(seenBg)).size === 5, JSON.stringify(seenBg));
-    ok('D7 5 套主题强调色互不相同', new Set(Object.values(seenAccent)).size === 5, JSON.stringify(seenAccent));
+    ok('D6 6 套主题底色互不相同', new Set(Object.values(seenBg)).size === 6, JSON.stringify(seenBg));
+    ok('D7 6 套主题强调色互不相同', new Set(Object.values(seenAccent)).size === 6, JSON.stringify(seenAccent));
 
     console.log('\n=== E. 切回自定义模式（完整还原） ===');
     await evalJs("document.querySelector('#ld-page .mode-btn[data-mode=\"custom\"]').click()");

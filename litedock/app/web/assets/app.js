@@ -173,7 +173,7 @@
          load() 用 Object.assign(defaults(), 后端 config) 合并，若此处缺键，
          后端 config 里没有该键时会被 defaults 的 undefined 覆盖，
          15 秒自动刷新就会把用户刚选的主题模式重置掉。 */
-      appearanceMode: "custom", theme: "morandi",
+      appearanceMode: "custom", theme: "obsidian",
       groups: { tools: { label: "常用服务", accent: "#7c8cff", blur: 6, mask: .12, image: "", order: 0 } },
       containerGroups: {}, icons: {}, hidden: [],
       cardBackgrounds: {}, links: {}, linksWan: {}, httpsPorts: [443, 5001, 8443, 9443],
@@ -337,8 +337,11 @@
     return (state.config.appearanceMode === "theme") && !!(window.LDThemes && window.LDThemes.has(state.config.theme));
   }
   function currentThemeKey() {
+    /* 1.0.34：旧 key（tech 等）经 LDThemes.resolve 映射到最接近的新主题，
+       保证老配置不失效；theme 字段本身不写回，用户配置一个字节都不动。 */
     var k = state.config.theme;
-    return (window.LDThemes && window.LDThemes.has(k)) ? k : window.LDThemes.DEFAULT_THEME;
+    return (window.LDThemes && window.LDThemes.has(k)) ? window.LDThemes.resolve(k)
+      : (window.LDThemes ? window.LDThemes.DEFAULT_THEME : "obsidian");
   }
   /* 把主题的 37 个语义变量写进 :root，CSS 全部走变量取值 */
   function applyThemeVars() {
@@ -357,7 +360,8 @@
   function applyThemeBodyClass() {
     var body = document.body;
     body.classList.remove("theme-on");
-    ["morandi", "aurora", "tech", "sakura", "film"].forEach(function (k) { body.classList.remove("theme-" + k); });
+    (window.LDThemes ? window.LDThemes.allKeys() : ["obsidian", "mica", "neon", "citrus", "graphite", "ink",
+      "morandi", "aurora", "tech", "sakura", "film"]).forEach(function (k) { body.classList.remove("theme-" + k); });
     if (!themeMode()) return;
     body.classList.add("theme-on");
     body.classList.add("theme-" + currentThemeKey());
@@ -696,14 +700,18 @@
     /* 1.0.33 主题模式：浅色主题用「淡雅渐变 + 深色标题」，深色主题用「深色渐变 + 白字」。
        沿用浅色主题时若仍套用深色渐变，容器卡片浮在浓色块上会显得沉重，与清新调性不符。 */
     var lightGroup = autoBg && themeMode() && window.LDThemes.groupStyle(currentThemeKey()) === "light";
-    var style = "--g-blur:" + (g.blur == null ? 6 : g.blur) + "px;--g-mask:" + (g.mask == null ? (autoBg ? .18 : 0) : g.mask) +
+    /* 1.0.34：主题模式下遮罩由主题裁决 —— 浅色主题关掉深蓝黑遮罩，让淡雅渐变真正
+       显示出来（否则 rgba(10,16,34,.18) 会把 #edf0f5 压成灰蓝，卡片不再轻盈）；
+       深色主题保留极淡遮罩以稳住分组底色。配置里的 g.mask 原样保留。 */
+    var gMask = themeMode() ? (lightGroup ? 0 : .06) : (g.mask == null ? (autoBg ? .18 : 0) : g.mask);
+    var style = "--g-blur:" + (g.blur == null ? 6 : g.blur) + "px;--g-mask:" + gMask +
       ";--g-accent:" + esc(accentColor) + ";--g-op:" + (gImage || autoBg ? 1 : 0);
     var bg = gImage ? "background-image:url('" + esc(gImage) + "')"
       : (autoBg
         ? (lightGroup
           /* 淡雅渐变：同色系向白褪色，容器卡片靠阴影分层而非靠对比 */
-          ? "background:linear-gradient(135deg," + tint(theme, .58) + " 0%," + tint(theme, .46) + " 48%," + tint(theme, .34) + " 100%)"
-          : "background:linear-gradient(135deg," + theme + " 0%," + shade(theme, .62) + " 46%," + shade(theme, .32) + " 100%)")
+          ? "background:linear-gradient(135deg," + tint(theme, .88) + " 0%," + tint(theme, .82) + " 48%," + tint(theme, .72) + " 100%)"
+          : "background:linear-gradient(135deg," + shade(theme, .50) + " 0%," + shade(theme, .38) + " 46%," + shade(theme, .26) + " 100%)")
         : "");
     // 1.0.7：分组级折叠。收起后整组只剩标题栏；搜索时自动展开，保证搜到的容器一定看得见。
     var folded = !q && isCollapsed(k);
@@ -1132,7 +1140,7 @@
       var tbOpts = tbPool.map(function (w) {
         return '<option value="' + esc(w.url) + '"' + ((tb.image || "") === w.url ? " selected" : "") + ">" + esc(w.name) + "</option>";
       }).join("");
-      /* 1.0.33 主题模式：外观模式二选一 + 5 套主题卡（带实时预览）。
+      /* 1.0.34 主题模式：外观模式二选一 + 6 套主题卡（带实时预览）。
          主题模式下锁定纯外观项（壁纸/不透明度/圆角/强调色/顶栏背景），
          功能项（列数/合并项目卡/紧凑模式/隐藏容器/分组划分/图标/快捷访问/备份）不受影响。 */
       var isTheme = themeMode();
@@ -1160,19 +1168,25 @@
               "</button>";
             }).join("") +
           "</div>" +
-          '<div class="hint">主题全部由 CSS 变量与内联 SVG 实现，不额外占用镜像体积。极光主题保留毛玻璃质感，其余主题走实色卡片基底。</div>' +
+          '<div class="hint">6 套主题全部由 CSS 变量与内联 SVG 实现，不额外占用镜像体积。明暗各 3 套，风格互不重复。</div>' +
         "</div>"
         : "";
       body.innerHTML = modeSec + themeSec +
-        '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>卡片</h3>' +
+        /* 1.0.34 修复：主题模式只锁定「纯外观项」（不透明度/圆角）。
+           列数 / 合并项目卡 / 紧凑模式是功能项，必须放在不带 locked-sec 的独立区块，
+           否则整块 pointer-events:none 会把它们一起锁死（1.0.33 回归）。 */
+        '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>卡片外观</h3>' +
           rangeField("不透明度", "cardOpacity", .3, .96, .02, "") +
           rangeField("圆角", "cardRadius", 6, 32, 1, "px") +
+        "</div>" +
+        '<div class="sec"><h3>卡片布局与密度</h3>' +
           '<div class="field"><label>每行列数</label><select data-cfg="columns">' +
             [2, 3, 4, 5].map(function (n) { return '<option value="' + n + '"' + (c.columns == n ? " selected" : "") + '>' + n + ' 列' + (n === 3 ? "（默认）" : "") + "</option>"; }).join("") +
           "</select></div>" +
           '<div class="field"><label>合并项目卡片</label><input type="checkbox" data-cfg-ck="collapseProjects"' + (c.collapseProjects !== false ? " checked" : "") + ' style="width:auto"></div>' +
           '<div class="hint">开启后，同一个 Docker Compose 项目里的多个容器默认合并成一张卡片，点「展开」看全部；搜索时会自动展开。关掉即恢复每个容器一张卡片。</div>' +
           '<div class="field"><label>紧凑模式</label><input type="checkbox" data-cfg-ck="compact"' + (c.compact ? " checked" : "") + ' style="width:auto"></div>' +
+          '<div class="hint">紧凑模式只改变显示密度，与主题外观无关，主题模式下同样可用。</div>' +
         "</div>" +
         '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>顶部状态栏</h3>' +
           '<div class="field"><label>背景图</label><select data-tb="image">' + tbOpts + "</select></div>" +

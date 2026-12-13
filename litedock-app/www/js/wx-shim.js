@@ -61,7 +61,7 @@
      主题只在渲染层接管：把服务端 config 的 appearanceMode / theme 变成
      :root 上的语义变量 + body class，绝不写回或清除用户的自定义配置。
      切回自定义模式时把变量清掉即可原样恢复（配置一直保留在服务端）。 */
-  LD.themeState = { on: false, key: 'morandi', mode: 'custom' };
+  LD.themeState = { on: false, key: 'obsidian', mode: 'custom' };
 
   function themeConfigOf(cfg) {
     if (cfg && typeof cfg === 'object') return cfg;
@@ -76,9 +76,13 @@
   function resolveThemeKey(cfg) {
     var k = (cfg || {}).theme;
     try {
-      if (window.LDThemes && window.LDThemes.has(k)) return k;
-      return (window.LDThemes && window.LDThemes.DEFAULT_THEME) || 'morandi';
-    } catch (e) { return 'morandi'; }
+      if (window.LDThemes && window.LDThemes.has(k)) {
+        /* 1.0.34：旧 key（tech 等）映射到新主题类，保证 body class 命中新 CSS。
+           config 里的 theme 字段保持原值，不写回。 */
+        return window.LDThemes.resolve ? window.LDThemes.resolve(k) : k;
+      }
+      return (window.LDThemes && window.LDThemes.DEFAULT_THEME) || 'obsidian';
+    } catch (e) { return 'obsidian'; }
   }
   function themeName(key) {
     try {

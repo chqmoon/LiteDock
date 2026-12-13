@@ -93,8 +93,8 @@ flowchart LR
 ```yaml
 services:
   litedock:
-    # Docker Hub 镜像（开箱即用）；本地从源码构建可 build 成同名 tag 后自行 push
-    image: stark324/litedock:1.0.33
+    # Docker Hub 镜像：始终跟随最新版（latest）；本地从源码构建可 build 成 latest 后自行 push
+    image: stark324/litedock:latest
     container_name: litedock
     ports:
       - "23000:8000"
@@ -130,7 +130,7 @@ APP 内「关于 → APP 更新」可检查新版本：发现新版后点「下�
 <details>
 <summary><b>怎么更新到新版本？</b></summary>
 
-修改 `docker-compose.yml` 里的镜像 tag（如 `stark324/litedock:1.0.33` → 新版号），然后执行：
+部署文件用的是 `:latest` 镜像，会自动跟随最新版。执行下面的命令拉取最新镜像并重建容器即可（无需改版本号）：
 
 ```bash
 docker compose pull && docker compose up -d
@@ -239,8 +239,8 @@ releases/                  历史发布包（不进仓库，见 Releases）
 Web 镜像：
 
 ```bash
-docker build -t stark324/litedock:1.0.33 ./litedock
-# 自行发布：docker push stark324/litedock:1.0.33（需先 docker login）
+docker build -t stark324/litedock:1.0.34 ./litedock
+# 自行发布：docker push stark324/litedock:1.0.34（需先 docker login）
 ```
 
 Android APP（需 Node、Capacitor CLI、Android SDK）：

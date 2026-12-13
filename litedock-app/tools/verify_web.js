@@ -455,7 +455,7 @@ ok('④ Web host 网络：同 URL 时优先显示 host · 端口，不再被去�
    /preferChip\(url, '<a class="port port-host"/.test(webAppJs));
 ok('⑤ 文案通用化：Web 界面不再出现个人环境字样',
    !/private-host|nas\.example\.com|16666/.test(webAppJs));
-ok('⑥ Web 版本升到 1.0.33', /APP_VERSION = "1\.0\.33"/.test(webServer));
+ok('⑥ Web 版本升到 1.0.34', /APP_VERSION = "1\.0\.34"/.test(webServer));
 
 
 section('1.0.16 Web 两项打磨（源码静态断言）');
@@ -478,10 +478,10 @@ ok('① 紧凑模式同时隐藏项目卡片的「快捷访问」标题与端口
    /\.compact \.project-card \.ports-label,\s*\.compact \.project-card \.ct-project-meta\{display:none\}/.test(webCss));
 ok('② 普通模式仍保留项目卡片快捷访问（未被误伤）',
    /\.project-card \.ct-project-meta\{display:flex/.test(webCss));
-ok('③ 前端 CSS 引用带 1.0.33 版本号，避免浏览器缓存旧样式',
-   /app\.css\?v=1033/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8')));
-ok('④ 镜像 version label 同步到 1.0.33',
-   /org\.opencontainers\.image\.version="1\.0\.33"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
+ok('③ 前端 CSS 引用带 1.0.34 版本号，避免浏览器缓存旧样式',
+   /app\.css\?v=1035/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8')));
+ok('④ 镜像 version label 同步到 1.0.34',
+   /org\.opencontainers\.image\.version="1\.0\.34"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
 
 section('1.0.24 / 1.0.12 项目卡 CPU·内存显示与单容器卡一致（源码静态断言）');
 ok('① Web 项目卡 meter 标签就是「CPU」「内存」，无合计字样',
@@ -575,7 +575,7 @@ ok('④c CSS 给项目内子容器默认光标', /\.ct\.in-project\{cursor:defau
 /* ⑤ APP 所有分组统一带背景、配色各异 */
 ok('⑤a 分组模板：无自定义图分组自动生成渐变背景，统一 has-bg 视觉',
    /function assignGroupThemes\(groups\)/.test(tplSrc) &&
-   /g\._theme = chosen/.test(tplSrc) && /visualBg = g\.hasBg \|\| !!theme/.test(tplSrc) &&
+   /g\._theme = chosen/.test(tplSrc) && /visualBg = lightGroup \? false : \(gHasBg \|\| !!theme\)/.test(tplSrc) &&
    /linear-gradient\(135deg,'[\s\S]{0,120}shade\(theme/.test(tplSrc));
 ok('⑤b 调色板保证配色各异，且显式强调色优先、避免撞色',
    /var GROUP_PALETTE = \[/.test(tplSrc) && /if \(!used\[cand\]\) \{ chosen = cand; break; \}/.test(tplSrc) &&
@@ -585,9 +585,9 @@ ok('⑤c 分组渲染前调用 assignGroupThemes，新增分组自动适用',
 
 section('1.0.24 项目批量启停 + 升级备份管理（Web 源码静态断言）');
 const webIndex = fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'app', 'web', 'index.html'), 'utf8');
-ok('① 后端版本 1.0.33 + 版本 label 同步',
-   /APP_VERSION = "1\.0\.33"/.test(webServer) &&
-   /org\.opencontainers\.image\.version="1\.0\.33"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
+ok('① 后端版本 1.0.34 + 版本 label 同步',
+   /APP_VERSION = "1\.0\.34"/.test(webServer) &&
+   /org\.opencontainers\.image\.version="1\.0\.34"/.test(fs.readFileSync(path.join(__dirname, '..', '..', 'litedock', 'Dockerfile'), 'utf8')));
 ok('② 后端有项目批量启停 API 与依赖拓扑排序',
    /\/api\/project\/\(\[\^\/\]\+\)\/\(start\|stop\|restart\)/.test(webServer) &&
    /def project_action\(/.test(webServer) && /def project_topo\(/.test(webServer) &&
@@ -608,8 +608,8 @@ ok('⑤ 备份 tab + 备份列表 UI + 回退/删除入口',
    /data-bkact="delete"/.test(webAppJs));
 ok('⑥ 项目内子容器隐藏单容器升级按钮（inProject 判断）',
    /!inProject && !isSelf \?/.test(webAppJs) && /data-act="upgrade"/.test(webAppJs));
-ok('⑦ 前端资源 ?v=1033 避免缓存',
-   /app\.css\?v=1033/.test(webIndex) && /app\.js\?v=1033/.test(webIndex));
+ok('⑦ 前端资源 ?v=1035 避免缓存',
+   /app\.css\?v=1035/.test(webIndex) && /app\.js\?v=1035/.test(webIndex));
 
 section('1.0.15 项目批量启停 + 备份管理（APP 源码静态断言）');
 const mpRoot = path.join(__dirname, '..', '..', 'litedock-miniprogram');
@@ -650,7 +650,7 @@ const litCss1016 = fs.readFileSync(path.join(ROOT, 'css', 'litedock.css'), 'utf8
    /hasBg: !!pBgUrl/.test(modelSrc1016) && /pBg\.blur == null \? 6/.test(modelSrc1016));
 ok('①b APP 项目卡模板输出 ct-bg/ct-mask + has-bg class（与单容器卡同结构）',
    /function projectCard\(card\) \{[\s\S]{0,900}ct-bg[\s\S]{0,200}ct-mask/.test(tplSrc1016) &&
-   /ct-project ' \+ \(card\.hasBg \? 'has-bg' : ''\)/.test(tplSrc1016));
+   /ct ct-project ' \+ \(hasBg \? 'has-bg' : ''\)/.test(tplSrc1016));
 ok('①c litedock.css 项目卡操作区浮在背景上（z-index:2 扩展到 project-ops/op-full）',
    /\.ct\.has-bg > \.project-ops/.test(litCss1016) && /\.ct\.has-bg > \.op-full/.test(litCss1016));
 ok('①d 小程序源 wxss 同步（构建源头一致，防止 build_css 再生成时回退）',
@@ -696,7 +696,7 @@ const lit125 = fs.readFileSync(path.join(__dirname, '..', 'www', 'css', 'litedoc
 ok('⑥ APP 无背景卡片改玻璃态：源与生成物均 rgba(255,255,255,.86)',
    /background: rgba\(255, 255, 255, \.86\)/.test(wxss125) &&
    /\.group\.has-bg \.ct \{ background: rgba\(255, 255, 255, \.86\)/.test(wxss125) &&
-   /\.scope-index \.ct \{[\s\S]{0,120}background: rgba\(255, 255, 255, \.86\)/.test(lit125));
+   /\.scope-index \.ct \{[\s\S]{0,160}background: var\(--glass, rgba\(255, 255, 255, \.86\)\)/.test(lit125));
 
 /* ==================== 1.0.26 自我保护（服务端 + 双端 UI）==================== */
 section('1.0.26 自我保护：服务端识别拦截 + Web/APP 本体徽标与禁用');

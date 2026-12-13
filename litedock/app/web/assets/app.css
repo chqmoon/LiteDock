@@ -323,12 +323,14 @@ code{background:var(--accent-soft);padding:1px 5px;border-radius:5px;font-size:1
    给按钮行补一点上边距，让它在卡片里整体下移一点点更自然。 */
 .compact .ct-ops{margin-top:8px}
 
-/* ================= 1.0.33 主题模式 =================
+/* ================= 1.0.34 主题模式（6 套新主题） =================
    两种外观模式：
    - 自定义模式（默认）：壁纸 + 毛玻璃 + 逐项自定义，行为与 1.0.32 完全一致。
-   - 主题模式：5 套预设质感主题统一接管所有视觉元素（配色/纹理/基底/阴影/状态色），
+   - 主题模式：6 套预设质感主题统一接管所有视觉元素（配色/纹理/基底/阴影/状态色），
      锁定纯外观项，功能设置（列数/合并项目卡/紧凑模式/隐藏容器/分组划分/图标/快捷访问/备份）不受影响。
-   主题只在渲染层接管，绝不覆盖用户的自定义配置 —— 切回自定义模式原样恢复。 */
+   主题只在渲染层接管，绝不覆盖用户的自定义配置 —— 切回自定义模式原样恢复。
+   ★ 旧主题类（morandi/aurora/tech/sakura/film）保留空规则仅为平滑迁移：旧配置经
+     LDThemes.resolve 映射到新主题类，body 上不会出现旧类名，故无需旧样式。 */
 
 /* ---------- 主题基底：实色 / 毛玻璃 两种底 ---------- */
 /* 主题模式统一走「实色卡片 + 层次阴影」基底，不使用壁纸层与 backdrop-filter */
@@ -356,66 +358,74 @@ body.theme-on .group:not(.has-bg) .ct{box-shadow:0 2px 10px rgba(0,0,0,.08),0 8p
 body.theme-on .group:not(.has-bg) .group-title{color:var(--ink)}
 body.theme-on .group:not(.has-bg) .group-sub{color:var(--ink-2)}
 
-/* 莫兰迪：细腻颗粒噪点 + 内嵌高光边（低饱和灰调，克制高级） */
-body.theme-morandi::before{
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
-  background-size:140px 140px;opacity:.055;
-}
-body.theme-morandi .ct,body.theme-morandi .group{
-  box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.62);
-  border-color:rgba(255,255,255,.5);
-}
-body.theme-morandi .ct::before{border-radius:0 4px 4px 0}
+/* ---------- 6 套新主题：纹理层 ---------- */
 
-/* 极光 Aurora Glass：双色光晕 + 真毛玻璃（通透流光，最贴近现有质感） */
-body.theme-aurora::before{
+/* ① 曜金 Obsidian Luxe：顶部香槟金光晕 + 细腻颗粒 + 内嵌高光边 */
+body.theme-obsidian::before{
   background-image:
-    radial-gradient(60% 45% at 12% 8%,rgba(124,140,255,.30),transparent 62%),
-    radial-gradient(55% 42% at 88% 14%,rgba(168,139,255,.26),transparent 60%),
-    radial-gradient(48% 40% at 50% 96%,rgba(64,192,255,.20),transparent 62%);
+    radial-gradient(120% 90% at 78% -12%,rgba(217,178,106,.16),transparent 62%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  background-size:auto,140px 140px;opacity:1;
+}
+body.theme-obsidian .ct,body.theme-obsidian .group{
+  box-shadow:var(--shadow),inset 0 1px 0 rgba(217,178,106,.18);border-color:var(--line);
+}
+body.theme-obsidian .ct::before{border-radius:0 3px 3px 0}
+
+/* ② 云母 Mica Layers：双色柔光 + 多层悬浮阴影，层次靠 surface 明度差 */
+body.theme-mica::before{
+  background-image:
+    radial-gradient(120% 90% at 12% -10%,rgba(107,134,168,.15),transparent 58%),
+    radial-gradient(100% 80% at 92% 105%,rgba(154,176,198,.16),transparent 58%);
   background-size:auto;opacity:1;
 }
-body.theme-aurora .glass,body.theme-aurora .glass-chip{
-  -webkit-backdrop-filter:blur(18px) saturate(1.55);backdrop-filter:blur(18px) saturate(1.55);
+body.theme-mica .ct,body.theme-mica .group{
+  box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.7);border-color:var(--card-border);
 }
-body.theme-aurora .ct{border-color:var(--card-border);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
 
-/* 科技蓝 Tech Blue：深空底 + 网格线 + 青色辉光描边 + 渐变状态条 */
-body.theme-tech::before{
+/* ③ 霓虹 Neon Noir：双霓虹光晕 + 细网格 */
+body.theme-neon::before{
   background-image:
-    linear-gradient(rgba(64,224,255,.07) 1px,transparent 1px),
-    linear-gradient(90deg,rgba(64,224,255,.07) 1px,transparent 1px);
-  background-size:34px 34px;opacity:1;
+    radial-gradient(90% 80% at 8% 0%,rgba(0,224,208,.16),transparent 55%),
+    radial-gradient(90% 80% at 92% 100%,rgba(255,79,163,.17),transparent 55%),
+    repeating-linear-gradient(0deg,transparent 0 27px,rgba(255,255,255,.025) 27px 28px);
+  background-size:auto;opacity:1;
 }
-body.theme-tech .ct,body.theme-tech .group{border-color:var(--line);box-shadow:var(--shadow)}
-body.theme-tech .ct::before{
-  background:linear-gradient(180deg,var(--st-run),var(--st-pause) 52%,var(--st-stop));
-  box-shadow:0 0 14px var(--state-color,var(--st-run));
-}
-body.theme-tech .ct{border-width:1px}
+body.theme-neon .ct,body.theme-neon .group{border-color:var(--card-border);box-shadow:var(--shadow)}
+body.theme-neon .ct::before{box-shadow:0 0 12px var(--state-color,var(--st-run))}
 
-/* 二次元 Sakura Pop：波点纹理 + 粉色描边 + 硬阴影（不是模糊阴影） */
-body.theme-sakura::before{
-  background-image:radial-gradient(rgba(255,124,166,.16) 1.6px,transparent 1.7px);
-  background-size:22px 22px;opacity:1;
+/* ④ 柑橘气泡 Citrus Soda：暖橙光斑 + 彩色柔光阴影 + 超大圆角 */
+body.theme-citrus::before{
+  background-image:
+    radial-gradient(110% 90% at 5% -5%,rgba(244,112,60,.15),transparent 55%),
+    radial-gradient(100% 80% at 95% 105%,rgba(253,186,91,.16),transparent 55%);
+  background-size:auto;opacity:1;
 }
-body.theme-sakura .ct,body.theme-sakura .group{
-  border-color:var(--line);
-  box-shadow:3px 3px 0 rgba(255,124,166,.30),5px 5px 0 rgba(255,124,166,.16);
+body.theme-citrus .ct,body.theme-citrus .group{
+  border-color:var(--card-border);box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.85);
 }
-body.theme-sakura .ct:hover,body.theme-sakura .group:hover{box-shadow:5px 5px 0 rgba(255,124,166,.34),8px 8px 0 rgba(255,124,166,.18)}
-body.theme-sakura .ct::before{background:var(--state-color,var(--st-run));width:4px;border-radius:0 4px 4px 0}
 
-/* 日系胶片 Film：暖调 + 重颗粒 + 手账纸质感 + 柔阴影 */
-body.theme-film::before{
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.75'/%3E%3C/svg%3E");
-  background-size:120px 120px;opacity:.075;
+/* ⑤ 石墨电光 Graphite Volt：双向刻度网格 + 电光绿细边 */
+body.theme-graphite::before{
+  background-image:
+    repeating-linear-gradient(90deg,transparent 0 39px,rgba(163,230,53,.045) 39px 40px),
+    repeating-linear-gradient(0deg,transparent 0 39px,rgba(163,230,53,.045) 39px 40px);
+  background-size:auto;opacity:1;
 }
-body.theme-film .ct,body.theme-film .group{
-  border-color:var(--line);
-  box-shadow:0 6px 20px rgba(122,96,64,.16),0 1px 3px rgba(122,96,64,.10);
+body.theme-graphite .ct,body.theme-graphite .group{border-color:var(--card-border);box-shadow:var(--shadow)}
+body.theme-graphite .ct::before{background:linear-gradient(180deg,var(--st-run),var(--st-pause) 52%,var(--st-stop));box-shadow:0 0 10px var(--state-color,var(--st-run))}
+
+/* ⑥ 纸墨朱砂 Ink & Seal：宣纸纤维横纹 + 朱砂微光 + 方正硬边 */
+body.theme-ink::before{
+  background-image:
+    repeating-linear-gradient(0deg,transparent 0 4px,rgba(38,35,31,.022) 4px 5px),
+    radial-gradient(100% 80% at 85% -5%,rgba(185,58,50,.07),transparent 55%);
+  background-size:auto;opacity:1;
 }
-body.theme-film .ct::before{width:4px;border-radius:0 4px 4px 0}
+body.theme-ink .ct,body.theme-ink .group{
+  border-color:var(--line-2);box-shadow:var(--shadow);border-radius:var(--card-radius);
+}
+body.theme-ink .ct::before{border-radius:0}
 
 /* ---------- 卡片直观化（5 项，全主题通用） ---------- */
 /* ① 状态条加粗到 4px 全高圆角 */
@@ -430,6 +440,16 @@ body.theme-on .ct::after{
 }
 /* ④ 资源条用主题强调色渐变 */
 body.theme-on .bar i{background:linear-gradient(90deg,var(--accent),var(--accent-2))}
+/* 1.0.34b：深色主题资源条可见性修复。
+   根因：.bar 轨道原本硬编码 rgba(30,40,70,.1)（为浅色卡片设计），叠到深色卡片上几乎无色差；
+        同时极低占用（如 CPU 0.2% × 153px ≈ 0.3px）按真实占比渲染，肉眼不可见。
+   修法：深色三套主题轨道改用明显可辨的浅色描边；填充给 4px 最小可见宽度，
+        但 width:0%（停止态/无数据）保持空槽，不误显色头。配置与主题变量契约均不动。 */
+body.theme-on.theme-obsidian .bar,
+body.theme-on.theme-neon .bar,
+body.theme-on.theme-graphite .bar{background:rgba(255,255,255,.20)}
+body.theme-on .bar i{min-width:4px}
+body.theme-on .bar i[style="width:0%"],body.theme-on .bar i[style="width:0"]{min-width:0}
 /* ⑤ 健康异常容器加主题化描边 + 顶部「异常」标签 */
 body.theme-on .ct.has-warn{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn),var(--card-shadow)}
 body.theme-on .ct.has-warn .ct-name::after{

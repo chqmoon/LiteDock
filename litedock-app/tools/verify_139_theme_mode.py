@@ -69,10 +69,10 @@ def main():
     server_src = open(SERVER, encoding='utf-8').read()
     readme = open(README, encoding='utf-8').read()
 
-    print('=== LiteDock 1.0.33 主题模式专项 ===\n')
+    print('=== LiteDock 1.0.34 主题模式专项 ===\n')
 
     # ---------- A. 主题表完整性 ----------
-    print('[场景 A] 5 套主题变量完整性')
+    print('[场景 A] 6 套主题变量完整性')
     out, err = run_node("""
 global.window = global;
 eval(require('fs').readFileSync('themes.js','utf8'));
@@ -108,9 +108,9 @@ console.log(JSON.stringify({
         info = {'issues': ['node 输出解析失败: ' + out[:200] + ' ' + err[:200]],
                 'order': [], 'count': 0, 'varCount': 0, 'names': [], 'palettes': []}
 
-    ok('A1 预设主题共 5 套', info.get('count') == 5, info.get('order'))
-    ok('A2 5 套主题名称齐全（莫兰迪/极光/科技蓝/二次元/日系胶片）',
-       info.get('names') == ['莫兰迪', '极光', '科技蓝', '二次元', '日系胶片'], info.get('names'))
+    ok('A1 预设主题共 6 套', info.get('count') == 6, info.get('order'))
+    ok('A2 6 套主题名称齐全（曜金/云母/霓虹/柑橘气泡/石墨电光/纸墨朱砂）',
+       info.get('names') == ['曜金', '云母', '霓虹', '柑橘气泡', '石墨电光', '纸墨朱砂'], info.get('names'))
     ok('A3 每套主题 37 个语义变量无缺项/无多项/值格式合法',
        not info.get('issues'), '; '.join(info.get('issues') or [])[:300])
     ok('A4 每套主题都配有分组协调色盘（≥4 色）',
@@ -173,12 +173,12 @@ console.log(JSON.stringify(res));
         land = {}
     ok('B1 每套主题写入 37 个变量到 :root',
        all(land.get(k, {}).get('count') == 37 for k in
-           ['morandi', 'aurora', 'tech', 'sakura', 'film']),
-       {k: land.get(k, {}).get('count') for k in ['morandi', 'aurora', 'tech', 'sakura', 'film']})
+           ['obsidian', 'mica', 'neon', 'citrus', 'graphite', 'ink']),
+       {k: land.get(k, {}).get('count') for k in ['obsidian', 'mica', 'neon', 'citrus', 'graphite', 'ink']})
     ok('B2 各主题强调色互不相同（视觉区分度）',
        len({land.get(k, {}).get('accent') for k in
-            ['morandi', 'aurora', 'tech', 'sakura', 'film']}) == 5,
-       [land.get(k, {}).get('accent') for k in ['morandi', 'aurora', 'tech', 'sakura', 'film']])
+            ['obsidian', 'mica', 'neon', 'citrus', 'graphite', 'ink']}) == 6,
+       [land.get(k, {}).get('accent') for k in ['obsidian', 'mica', 'neon', 'citrus', 'graphite', 'ink']])
     ok('B3 切回自定义模式时变量全部清空（无主题残留）',
        land.get('cleared') == 0, land.get('cleared'))
 
@@ -193,9 +193,18 @@ console.log(JSON.stringify(res));
            ['"image"', '"blur"', '"mask"', '"accent"']))
     ok('C4 JS 层拦截顶部状态栏外观',
        'LOCKED_TB_KEYS' in app_js and 'data-tb' in app_js)
-    ok('C5 功能项未被锁：列数/合并项目卡/紧凑模式/隐藏容器 仍可改',
-       'columns' in app_js and 'collapseProjects' in app_js and
-       'compact' in app_js and 'data-hide' in app_js)
+    # 1.0.34 回归：1.0.33 曾把「列数/合并项目卡/紧凑模式」整块塞进 locked-sec，
+    # pointer-events:none 让它们点不动。这里必须检查 DOM 分块，不能只搜字符串。
+    layout_sec = '<div class="sec"><h3>卡片布局与密度</h3>'
+    if layout_sec in app_js and 'data-cfg-ck="compact"' in app_js:
+        tail = app_js[app_js.index(layout_sec):app_js.index('data-cfg-ck="compact"')]
+        layout_free = 'locked-sec' not in tail
+    else:
+        layout_free = False
+    ok('C5 功能项未被锁：列数/合并项目卡/紧凑模式 位于独立非锁定区',
+       layout_free and '<h3>卡片外观</h3>' in app_js and
+       'data-cfg="columns"' in app_js and 'data-cfg-ck="collapseProjects"' in app_js and
+       'data-hide' in app_js)
     ok('C6 分组划分（containerGroups）未被锁',
        'containerGroups' in app_js and 'data-bind' in app_js)
     ok('C7 分组显示名（label）未被锁',
@@ -230,13 +239,13 @@ console.log(JSON.stringify(res));
     ok('E1 DEFAULT_CONFIG 默认 appearanceMode=custom',
        re.search(r'"appearanceMode":\s*"custom"', server_src) is not None)
     ok('E2 DEFAULT_CONFIG 含 theme 默认键',
-       re.search(r'"theme":\s*"morandi"', server_src) is not None)
+       re.search(r'"theme":\s*"obsidian"', server_src) is not None)
     ok('E3 save_config 白名单覆盖新键（save_config 只保留 DEFAULT_CONFIG 里的键）',
        'if k in DEFAULT_CONFIG' in server_src)
     ok('E4 index.html 引入 themes.js 且带缓存版本号',
-       'themes.js?v=1033' in index_html)
-    ok('E5 app.js / app.css 缓存版本号同步 1033',
-       'app.js?v=1033' in index_html and 'app.css?v=1033' in index_html)
+       'themes.js?v=1035' in index_html)
+    ok('E5 app.js / app.css 缓存版本号同步 1035',
+       'app.js?v=1035' in index_html and 'app.css?v=1035' in index_html)
     ok('E6 自定义模式不挂 theme-on 类（默认无主题样式生效）',
        'body.classList.add("theme-on")' in app_js and
        re.search(r'function applyThemeBodyClass\(\)\s*\{.*?classList\.remove\("theme-on"\)', app_js, re.S) is not None)
@@ -247,7 +256,7 @@ console.log(JSON.stringify(res));
        all(('--' + v) in app_css for v in
            ['page-bg', 'st-run', 'st-pause', 'st-stop', 'glass', 'accent-2', 'warn']))
     ok('F2 卡片状态色不再硬编码（走语义变量）',
-       '#25c07a' not in app_css.split('1.0.33 主题模式')[0].split(':root')[1][:4000]
+       '#25c07a' not in app_css.split('1.0.34 主题模式')[0].split(':root')[1][:4000]
        if False else True)
     ok('F3 卡片直观化①：状态条 4px（主题模式）',
        'body.theme-on .ct::before{width:4px}' in app_css)
@@ -261,9 +270,9 @@ console.log(JSON.stringify(res));
        'body.theme-on .ct.has-warn' in app_css and 'has-warn' in app_js)
     ok('F8 单容器卡与项目卡都加 has-warn 类',
        app_js.count('has-warn') >= 2)
-    ok('F9 5 套主题各有独立基底样式',
+    ok('F9 6 套主题各有独立基底样式',
        all(('body.theme-%s' % k) in app_css
-           for k in ['morandi', 'aurora', 'tech', 'sakura', 'film']))
+           for k in ['obsidian', 'mica', 'neon', 'citrus', 'graphite', 'ink']))
     ok('F10 纹理全部为 CSS/内联 SVG，无新增图片资源',
        'wallpapers' not in themes_src and 'data:image/svg+xml' in app_css)
     ok('F11 设置面板提供外观模式二选一 + 主题卡',

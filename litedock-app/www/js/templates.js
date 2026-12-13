@@ -24,10 +24,16 @@
     try {
       if (window.LD && LD.themeState) return LD.themeState;
     } catch (e) {}
-    return { on: false, key: 'morandi', mode: 'custom' };
+    return { on: false, key: 'obsidian', mode: 'custom' };
   }
   function themeOn() { return !!themeState().on; }
-  function themeKey() { return themeState().key || 'morandi'; }
+  function themeKey() {
+    var k = themeState().key || 'obsidian';
+    /* 1.0.34：LD.themeState.key 已经是 resolve 后的新 key；这里再兜一层 resolve
+       防止旧缓存里残留 tech/morandi 时主题卡高亮对不上。 */
+    try { if (window.LDThemes && window.LDThemes.resolve) return window.LDThemes.resolve(k); } catch (e) {}
+    return k;
+  }
   /* 分组风格：light = 淡雅渐变 + 深色标题；dark = 深色渐变 + 白字 */
   function themeStyle() {
     try {
@@ -325,11 +331,11 @@
     } else if (lightGroup) {
       /* 浅色主题：淡雅褪色渐变，不加暗遮罩（否则会把淡色压暗），标题走深色 */
       bg = '<div class="group-bg group-auto-bg" style="background:linear-gradient(135deg,' +
-        tint(theme, .58) + ' 0%,' + tint(theme, .46) + ' 48%,' + tint(theme, .34) + ' 100%)"></div>';
+        tint(theme, .88) + ' 0%,' + tint(theme, .82) + ' 48%,' + tint(theme, .72) + ' 100%)"></div>';
     } else {
       /* 无图分组：暮色渐变（主题色 → 深一档 → 更深），叠同样的遮罩保证白字可读 */
       bg = '<div class="group-bg group-auto-bg" style="background:linear-gradient(135deg,' +
-        theme + ' 0%,' + shade(theme, .62) + ' 46%,' + shade(theme, .32) + ' 100%)"></div>' +
+        shade(theme, .50) + ' 0%,' + shade(theme, .38) + ' 46%,' + shade(theme, .26) + ' 100%)"></div>' +
         '<div class="group-mask" style="background:rgba(10,16,34,' + n(g.bgMask) + ')"></div>';
     }
     /* 浅色主题的分组不用 has-bg（has-bg 会让标题走白字，与淡雅底色冲突） */
