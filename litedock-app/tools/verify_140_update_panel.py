@@ -118,8 +118,8 @@ def main():
     ok('E6 顶栏 has-upd 高亮样式', '.stat-clickable.has-upd b' in css)
 
     section('F. 版本与资源')
-    ok('F1 APP_VERSION 1.0.42', 'APP_VERSION = "1.0.42"' in src)
-    ok('F2 资源 1043', '?v=1043' in idx)
+    ok('F1 APP_VERSION 1.0.43', 'APP_VERSION = "1.0.43"' in src)
+    ok('F2 资源 1044', '?v=1044' in idx)
 
     print('\n=== 结果: %d PASS / %d FAIL ===' % (PASS, FAIL))
     raise SystemExit(1 if FAIL else 0)

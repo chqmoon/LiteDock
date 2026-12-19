@@ -590,6 +590,11 @@
 
   function projectCardHTML(gk, p, list, expanded) {
     var running = list.filter(function (c) { return c.state === "running"; }).length;
+    /* 1.0.43：项目折叠卡聚合子容器更新状态——此前更新徽标只画在单容器卡上，
+       项目一旦合并（collapseProjects）就看不到「↻ 新镜像」，必须展开才知道有更新，
+       顶栏「可更新 N」也定位不到折叠项目里的容器。这里与单容器卡同口径聚合，
+       合并态直接显示「↻ N 个可更新」，点徽标即展开并滚动到第一个可更新容器。 */
+    var updCount = list.filter(function (c) { return state.updates[c.name] === true; }).length;
     var color = running === list.length ? "#25c07a" : (running ? "#f0aa3c" : "#9aa3b6");
     var cpu = 0, mem = 0, memLimitMax = 0;
     list.forEach(function (c) {
@@ -666,7 +671,10 @@
         '<div class="ct-meta"><div class="ct-name" title="' + esc(p) + '">' + esc(p) + "</div>" +
         '<div class="ct-image">Compose 项目 · ' + list.length + " 个容器</div></div>" +
         '<div class="ct-state' + (running === list.length ? "" : (running ? " paused" : " off")) + '"><i class="led"></i>' +
-          running + "/" + list.length + " 运行中</div></div>" +
+          running + "/" + list.length + " 运行中" +
+          (updCount ? '<span class="upd-flag upd-agg" data-goupdate="' + esc(p) + '" data-gkey="' + esc(gk) +
+            '" title="此项目内 ' + updCount + ' 个容器有可用更新，点击展开查看">↻ ' + updCount + ' 个可更新</span>' : "") +
+          "</div></div>" +
       /* 1.0.23：状态行位置对齐单容器卡——放在 CPU/内存资源条「上面」（单容器卡
          是 ct-top → ct-status → meters；旧项目卡误放成 meters 之后，用户一眼看出
          位置不同）。文字取 Up 最久容器（同长优先带 healthy），并显示异常容器数：
@@ -792,16 +800,27 @@
   /* 1.0.40：横幅已移除（信息在顶栏「可更新 N」已展示）。顶栏可更新项点击后
      滚动定位到第一个有更新的容器——保留原横幅唯一的实用价值（快速跳转）。 */
   function scrollToFirstUpdate() {
-    var t = null;
+    var hit = null;
     ((state.data && state.data.containers) || []).some(function (c) {
-      if (c.update && c.update.hasUpdate) {
-        t = document.querySelector('[data-ctname="' + (window.CSS && CSS.escape ? CSS.escape(c.name) : c.name) + '"]');
-        return !!t;
-      }
+      if (c.update && c.update.hasUpdate) { hit = c; return true; }
       return false;
     });
+    if (!hit) { toast("没有找到可更新的容器（可能已隐藏或被筛选）", "ok"); return; }
+    /* 1.0.43：目标容器可能藏在收起的分组或合并的项目卡里 —— 先把路上每一层展开，
+       再滚动定位。否则顶栏「可更新 N」点了没反应（与项目卡看不到徽标同源问题）。 */
+    var gk = groupKey(hit);
+    var changed = false;
+    if (colList().indexOf(gk) >= 0) {
+      colList().splice(colList().indexOf(gk), 1); changed = true;   // 展开所属分组
+    }
+    if (state.config.groupMode === "project" && hit.project) {
+      var pk = projectKey(gk, hit.project);
+      if (expList().indexOf(pk) < 0) { expList().push(pk); changed = true; }  // 展开所属项目
+    }
+    if (changed) renderBoard();
+    var t = document.querySelector('[data-ctname="' + (window.CSS && CSS.escape ? CSS.escape(hit.name) : hit.name) + '"]');
     if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "center" });
-    else toast("没有找到可更新的容器（可能已隐藏或被筛选）", "ok");
+    else toast("已展开相关分组，请查看可更新的容器", "ok");
   }
 
   function renderBoard() {
@@ -919,7 +938,9 @@
       (isWarn ? " has-warn" : "") +
       (inProject ? ' in-project' : '') +
       '" draggable="' + (inProject ? "false" : "true") + '"' +
-      (inProject ? ' data-inproject="1" title="项目内的容器请拖动外层「项目卡」整体移动"' :
+      /* 1.0.43：项目内子卡也带 data-ctname，供顶栏「可更新 N」/聚合徽标展开后定位。
+         仍保留 data-inproject 供拖拽判断（子卡不可单独拖动），二者不冲突。 */
+      (inProject ? ' data-inproject="1" data-ctname="' + esc(c.name) + '" title="项目内的容器请拖动外层「项目卡」整体移动"' :
         ' data-ctname="' + esc(c.name) + '"') +
       ' style="' + ctStyle + '">' +
       ctBg +
@@ -1470,6 +1491,22 @@
     if (pa) return projectAct(pa.dataset.pact, pa.dataset.proj, pa);
     var op = t.closest("[data-act]");
     if (op) return act(op.dataset.act, op.dataset.id, op.dataset.name, op);
+    /* 1.0.43：项目折叠卡上的「↻ N 个可更新」——展开项目并滚动定位到第一个可更新容器 */
+    var gu = t.closest && t.closest("[data-goupdate]");
+    if (gu) {
+      var ggk = gu.dataset.gkey, gproj = gu.dataset.goupdate;
+      if (!isExpanded(ggk, gproj)) expList().push(projectKey(ggk, gproj));
+      renderBoard();
+      var firstUpd = null;
+      ((state.data && state.data.containers) || []).some(function (c) {
+        if (c.project === gproj && c.update && c.update.hasUpdate) { firstUpd = c; return true; }
+        return false;
+      });
+      var gt = firstUpd && document.querySelector('[data-ctname="' +
+        (window.CSS && CSS.escape ? CSS.escape(firstUpd.name) : firstUpd.name) + '"]');
+      if (gt && gt.scrollIntoView) gt.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     var tp = t.closest("[data-toggleproject]");
     if (tp) return toggleProject(tp.dataset.gkey, tp.dataset.toggleproject);
     var ag = t.closest("[data-addgroup]");

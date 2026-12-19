@@ -85,10 +85,10 @@ def main():
        'scan_all_updates(force=True)' in srv)
 
     print('\n[E] 版本号一致性')
-    ok('E1 APP_VERSION=1.0.42', 'APP_VERSION = "1.0.42"' in srv)
-    ok('E2 Dockerfile label=1.0.42', 'org.opencontainers.image.version="1.0.42"' in df)
-    ok('E3 前端资源版本号 ?v=1043',
-       html.count('?v=1043') == 3 and '?v=1037' not in html, html.count('?v=1043'))
+    ok('E1 APP_VERSION=1.0.43', 'APP_VERSION = "1.0.43"' in srv)
+    ok('E2 Dockerfile label=1.0.43', 'org.opencontainers.image.version="1.0.43"' in df)
+    ok('E3 前端资源版本号 ?v=1044',
+       html.count('?v=1044') == 3 and '?v=1037' not in html, html.count('?v=1044'))
 
     print('\n[F] 关于页信息未丢失')
     ok('F1 关于页保留宿主机', '<span>宿主机</span>' in js and 'i.name' in js)

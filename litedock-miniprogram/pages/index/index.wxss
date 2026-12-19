@@ -177,6 +177,8 @@
 .self-flag { display: inline-flex; align-items: center; margin-left: 10rpx; padding: 1rpx 10rpx; border-radius: 12rpx; background: #e6ecff; color: #4657c8; font-size: 21rpx; font-weight: 700; white-space: nowrap; }
 /* 1.0.35：后台检测到新镜像的卡片徽标（琥珀提醒色，与 Web 一致） */
 .upd-flag { display: inline-flex; align-items: center; margin-left: 10rpx; padding: 1rpx 10rpx; border-radius: 12rpx; background: #fff1dc; color: #c97a17; font-size: 21rpx; font-weight: 700; white-space: nowrap; }
+/* 1.0.43：项目折叠卡聚合更新徽标——可点击展开项目，加描边强调 */
+.upd-flag.upd-agg { border: 1rpx solid #c97a17; }
 .ct-status { display: block; font-size: 24rpx; color: #556076; margin: 20rpx 0 18rpx; }
 /* 1.0.20：项目卡异常容器警告——状态行整行转橙，附「⚠ N 个容器异常」标签，与 Web/APP 同源 */
 .ct-status.status-warn { color: #c07a1e; }

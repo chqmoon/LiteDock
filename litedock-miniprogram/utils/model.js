@@ -303,6 +303,9 @@ function projectCard(list, project, gkey, expanded, cfg, nasHost, baseUrl, isPro
   let memLimitMax = 0;
   let nStats = 0;
   let running = 0;
+  /* 1.0.43：项目折叠卡聚合子容器更新数 —— 与单容器卡 c.update.hasUpdate 同口径。
+     此前合并态没有更新徽标，必须展开才知道有更新；这里补上 updCount 供模板渲染。 */
+  const updCount = list.filter((c) => !!(c.update && c.update.hasUpdate)).length;
   list.forEach((c) => {
     if (c.stats) {
       nStats++;
@@ -345,6 +348,9 @@ function projectCard(list, project, gkey, expanded, cfg, nasHost, baseUrl, isPro
     statusText: pStatus.text,
     statusIssues: pStatus.issues,
     statusWarn: pStatus.warn,
+    /* 1.0.43：合并态聚合更新标记（0 = 无更新，模板据此显示「↻ N 个可更新」） */
+    updCount,
+    hasUpd: updCount > 0,
     cpuWidth: Math.min(100, cpu) + '%',
     memWidth: memPct + '%',
     cpuWarn: cpu > 80,

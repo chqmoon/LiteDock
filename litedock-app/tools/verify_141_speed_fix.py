@@ -62,12 +62,12 @@ def read(p):
 # ---------- A. 版本与超时 ----------
 def test_version_and_timeout(mod):
     section('A. 版本 / 快探超时 / 资源版本')
-    ok('APP_VERSION=1.0.42', mod.APP_VERSION == '1.0.42', mod.APP_VERSION)
+    ok('APP_VERSION=1.0.43', mod.APP_VERSION == '1.0.43', mod.APP_VERSION)
     sig = inspect.signature(mod.registry_reachable)
     default = sig.parameters['timeout'].default
     ok('registry_reachable 默认超时=5s（>代理3.3s）', default == 5.0, default)
     html = read(HTML)
-    ok('index.html 资源 ?v=1043', html.count('v=1043') >= 3, html.count('v=1043'))
+    ok('index.html 资源 ?v=1044', html.count('v=1044') >= 3, html.count('v=1044'))
 
 
 # ---------- B. _registry_target 口径一致 ----------

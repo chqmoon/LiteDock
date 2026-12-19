@@ -32,8 +32,8 @@ def main():
     srv = open(SRV, encoding="utf-8").read()
 
     print("[A] 版本与资源")
-    ok("A1 APP_VERSION=1.0.42", 'APP_VERSION = "1.0.42"' in srv)
-    ok("A2 资源版本 ?v=1043", html.count("?v=1043") >= 3, html.count("?v=1043"))
+    ok("A1 APP_VERSION=1.0.43", 'APP_VERSION = "1.0.43"' in srv)
+    ok("A2 资源版本 ?v=1044", html.count("?v=1044") >= 3, html.count("?v=1044"))
 
     print("[B] 状态节点可原地更新")
     ok('B1 可更新数值有 id', 'id="updAvail"' in js)

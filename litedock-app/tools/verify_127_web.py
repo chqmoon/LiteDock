@@ -119,7 +119,7 @@ def main():
         j = __import__('json').loads(body)
     except Exception:
         j = {}
-    ok('A2 /api/health 返回 version=1.0.42', j.get('version') == '1.0.42', j.get('version'))
+    ok('A2 /api/health 返回 version=1.0.43', j.get('version') == '1.0.43', j.get('version'))
     st2, _ = req(pa, '/api/state')
     ok('A3 设密码时 /api/state 无 token = 401（门禁未破坏）', st2 == 401, 'HTTP %d' % st2)
     # 本机无 docker.sock，/api/state 通过门禁后会因取不到容器而 500；
@@ -143,7 +143,7 @@ def main():
        [l for l in out_a.splitlines() if '访问地址' in l])
     ok('A7 设密码时启动日志打印访问密码', '访问密码: testpw' in out_a,
        [l for l in out_a.splitlines() if '访问密码' in l])
-    ok('A8 启动日志标明版本 1.0.42', 'LiteDock 1.0.42 已就绪' in out_a,
+    ok('A8 启动日志标明版本 1.0.43', 'LiteDock 1.0.43 已就绪' in out_a,
        [l for l in out_a.splitlines() if '已就绪' in l])
 
     # ---- 场景 B：不设密码（1.0.40 通用版安全底线：默认拒绝启动）----
@@ -176,11 +176,11 @@ def main():
     print('\n[静态] 源码与 Dockerfile')
     src = open(SERVER, encoding='utf-8').read()
     df = open(DOCKERFILE, encoding='utf-8').read()
-    ok('F1 APP_VERSION=1.0.42', 'APP_VERSION = "1.0.42"' in src)
+    ok('F1 APP_VERSION=1.0.43', 'APP_VERSION = "1.0.43"' in src)
     ok('F2 /api/health 从门禁放行 (p != "/api/health")', 'p != "/api/health"' in src)
     ok('F3 /api/health 用 2s 短超时探测 socket', 'timeout=2' in src)
     ok('F4 advertised_url() 存在并从端口映射读宿主端口', 'def advertised_url()' in src and 'HostPort' in src)
-    ok('F5 镜像 version label=1.0.42', 'version="1.0.42"' in df)
+    ok('F5 镜像 version label=1.0.43', 'version="1.0.43"' in df)
     ok('F6 HEALTHCHECK start-period>=20s', '--start-period=20s' in df)
     ok('F7 HEALTHCHECK urllib timeout 提到 6s', 'timeout=6' in df)
     # 1.0.40 本轮核心：hmac.compare_digest 防时序攻击（门禁 + 登录两处）

@@ -243,9 +243,9 @@ console.log(JSON.stringify(res));
     ok('E3 save_config 白名单覆盖新键（save_config 只保留 DEFAULT_CONFIG 里的键）',
        'if k in DEFAULT_CONFIG' in server_src)
     ok('E4 index.html 引入 themes.js 且带缓存版本号',
-       'themes.js?v=1043' in index_html)
-    ok('E5 app.js / app.css 缓存版本号同步 1043',
-       'app.js?v=1043' in index_html and 'app.css?v=1043' in index_html)
+       'themes.js?v=1044' in index_html)
+    ok('E5 app.js / app.css 缓存版本号同步 1044',
+       'app.js?v=1044' in index_html and 'app.css?v=1044' in index_html)
     ok('E6 自定义模式不挂 theme-on 类（默认无主题样式生效）',
        'body.classList.add("theme-on")' in app_js and
        re.search(r'function applyThemeBodyClass\(\)\s*\{.*?classList\.remove\("theme-on"\)', app_js, re.S) is not None)

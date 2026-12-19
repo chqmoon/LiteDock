@@ -73,7 +73,7 @@ async function main() {
         expanded: pc?pc.classList.contains('is-expanded'):false,
         subCount: subs.length,
         allDataInproject: [].slice.call(subs).every(function(x){return x.getAttribute('data-inproject')==='1';}),
-        allNoCtname: [].slice.call(subs).every(function(x){return !x.hasAttribute('data-ctname');}),
+        allHasCtname: [].slice.call(subs).every(function(x){return x.hasAttribute('data-ctname');}),  // 1.0.43：子卡带 data-ctname 供展开后定位
         allDraggableFalse: [].slice.call(subs).every(function(x){return x.getAttribute('draggable')==='false';}),
         projectDraggable: pc?pc.getAttribute('draggable'):null,
         projectHasName: pc?!(!pc.getAttribute('data-projname')):false
@@ -81,8 +81,8 @@ async function main() {
     })()`));
     console.log('  after expand:', JSON.stringify(afterExpand));
     ok('④ 展开后显示项目内子容器卡', afterExpand.expanded && afterExpand.subCount >= 2, JSON.stringify(afterExpand));
-    ok('④ 子容器标记 data-inproject=1、无 data-ctname、draggable=false',
-       afterExpand.allDataInproject && afterExpand.allNoCtname && afterExpand.allDraggableFalse, JSON.stringify(afterExpand));
+    ok('④ 子容器标记 data-inproject=1、带 data-ctname 供定位、draggable=false',
+       afterExpand.allDataInproject && afterExpand.allHasCtname && afterExpand.allDraggableFalse, JSON.stringify(afterExpand));
     ok('④ 项目卡本身仍可整体拖（draggable + data-projname 保留）',
        afterExpand.projectDraggable === 'true' && afterExpand.projectHasName, JSON.stringify(afterExpand));
 

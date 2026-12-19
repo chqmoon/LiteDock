@@ -193,6 +193,8 @@
                   <view class="ct-state">
                     <view class="led" style="background:{{card.stateColor}}"></view>
                     <text>{{card.runningText}}</text>
+                    <!-- 1.0.43：合并态聚合更新徽标，点击展开项目查看 -->
+                    <text wx:if="{{card.hasUpd}}" class="upd-flag upd-agg" catchtap="toggleProject" data-key="{{card.groupKey}}" data-project="{{card.project}}">↻ {{card.updCount}} 个可更新</text>
                   </view>
                 </view>
                 <!-- 项目卡状态行，与 Web/APP 同源：Up 最久容器 + 异常容器警告 + 额外端口提示 -->

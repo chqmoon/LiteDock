@@ -229,7 +229,9 @@
       bg +
       '<div class="ct-top">' + icon +
         '<div class="grow ct-meta"><span class="ct-name">' + e(card.name) + '</span><span class="ct-image">Compose 项目 · ' + e(card.count) + ' 个容器</span></div>' +
-        '<div class="ct-state"><span class="led" style="' + ledStyle + '"></span><span>' + e(card.runningText) + '</span></div>' +
+        '<div class="ct-state"><span class="led" style="' + ledStyle + '"></span><span>' + e(card.runningText) + '</span>' +
+          (card.hasUpd ? '<span class="upd-flag upd-agg" data-ev="toggleProject" data-catch="1" data-key="' + attr(card.groupKey) + '" data-project="' + attr(card.project) + '" title="此项目内 ' + e(card.updCount) + ' 个容器有可用更新，点击展开">↻ ' + e(card.updCount) + ' 个可更新</span>' : '') +
+        '</div>' +
       '</div>' +
       /* 1.0.12：项目卡与单容器卡显示完全一致——CPU/内存走同一套条形图组件
          （标签固定「CPU」「内存」，值 cpu% / fmtBytes(memUsed)）。此前是一行
