@@ -1,7 +1,7 @@
 FROM python:3.12-alpine
 
 LABEL org.opencontainers.image.title="LiteDock" \
-      org.opencontainers.image.version="1.0.34" \
+      org.opencontainers.image.version="1.0.35" \
       org.opencontainers.image.description="Pure Docker container dashboard"
 
 ENV PYTHONUNBUFFERED=1 \

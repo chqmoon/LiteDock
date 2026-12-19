@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Web 1.0.33 专项：主题模式（5 套质感主题 + 外观模式切换 + 锁定项 + 可逆性）。
+"""Web 1.0.34 专项：主题模式（5 套质感主题 + 外观模式切换 + 锁定项 + 可逆性）。
 
 覆盖：
  A. 主题表完整性：5 套主题 × 37 语义变量无缺项、无多余项，色值/阴影/尺寸格式合法
@@ -69,7 +69,7 @@ def main():
     server_src = open(SERVER, encoding='utf-8').read()
     readme = open(README, encoding='utf-8').read()
 
-    print('=== LiteDock 1.0.34 主题模式专项 ===\n')
+    print('=== LiteDock 1.0.35 主题模式专项 ===\n')
 
     # ---------- A. 主题表完整性 ----------
     print('[场景 A] 6 套主题变量完整性')
@@ -193,7 +193,7 @@ console.log(JSON.stringify(res));
            ['"image"', '"blur"', '"mask"', '"accent"']))
     ok('C4 JS 层拦截顶部状态栏外观',
        'LOCKED_TB_KEYS' in app_js and 'data-tb' in app_js)
-    # 1.0.34 回归：1.0.33 曾把「列数/合并项目卡/紧凑模式」整块塞进 locked-sec，
+    # 1.0.35 回归：1.0.34 曾把「列数/合并项目卡/紧凑模式」整块塞进 locked-sec，
     # pointer-events:none 让它们点不动。这里必须检查 DOM 分块，不能只搜字符串。
     layout_sec = '<div class="sec"><h3>卡片布局与密度</h3>'
     if layout_sec in app_js and 'data-cfg-ck="compact"' in app_js:
@@ -243,9 +243,9 @@ console.log(JSON.stringify(res));
     ok('E3 save_config 白名单覆盖新键（save_config 只保留 DEFAULT_CONFIG 里的键）',
        'if k in DEFAULT_CONFIG' in server_src)
     ok('E4 index.html 引入 themes.js 且带缓存版本号',
-       'themes.js?v=1035' in index_html)
-    ok('E5 app.js / app.css 缓存版本号同步 1035',
-       'app.js?v=1035' in index_html and 'app.css?v=1035' in index_html)
+       'themes.js?v=1036' in index_html)
+    ok('E5 app.js / app.css 缓存版本号同步 1036',
+       'app.js?v=1036' in index_html and 'app.css?v=1036' in index_html)
     ok('E6 自定义模式不挂 theme-on 类（默认无主题样式生效）',
        'body.classList.add("theme-on")' in app_js and
        re.search(r'function applyThemeBodyClass\(\)\s*\{.*?classList\.remove\("theme-on"\)', app_js, re.S) is not None)
@@ -281,7 +281,7 @@ console.log(JSON.stringify(res));
     ok('F12 主题模式分组配色由主题色盘裁决',
        'LDThemes.groupPalette' in app_js and 'themed' in app_js)
 
-    # ---------- G. 颜色计算函数数值正确性（1.0.33 实测踩坑） ----------
+    # ---------- G. 颜色计算函数数值正确性（1.0.34 实测踩坑） ----------
     print('\n[场景 G] 颜色计算函数数值正确性')
     out, err = run_node("""
 // 从 app.js 抽出 tint / shade 原样执行，验证数值而非只看结构

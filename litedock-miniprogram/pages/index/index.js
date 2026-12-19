@@ -246,6 +246,18 @@ Page({
     wx.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(e.currentTarget.dataset.id) });
   },
 
+  /* 1.0.35：更新提示入口——横幅点击跳首个有更新的容器，卡片徽标点击跳该容器。
+     升级决策权仍在用户手里：只负责导航到详情页，不触发任何升级动作。 */
+  goUpdate(e) {
+    const id = (e && e.currentTarget.dataset && e.currentTarget.dataset.id)
+      || (this.data.vm && this.data.vm.updateFirstId);
+    if (!id) {
+      wx.showToast({ title: '暂无可更新的容器', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) + '&tab=update' });
+  },
+
   openLogs(e) {
     wx.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(e.currentTarget.dataset.id) + '&tab=logs' });
   },

@@ -653,6 +653,8 @@ function containerCard(c, cfg, nasHost, baseUrl, gkey, isProxy) {
     noPortText: c.networkMode === 'host' ? 'host 网络 · 未声明暴露端口' : '无端口映射',
     primary: primaryAction(c),
     isRunning: c.state === 'running',
+    /* 1.0.35：后台更新检测状态（来自后端 /api/state 的 update 字段），卡片显示 ↻ 新镜像徽标 */
+    hasUpdate: !!(c.update && c.update.hasUpdate),
     /* 1.0.19：运行本面板的容器自己——模板据此显示「本体」徽标并禁用危险操作 */
     isSelf: c.isSelf === true,
     hasBg: !!bgUrl,
@@ -862,7 +864,30 @@ function buildViewModel(raw, opts) {
     groupCount: groups.length,
     hasGroups: groups.length > 0,
     searchActive: !!query,
-    resultCount: query ? groups.reduce((n, g) => n + g.count, 0) : 0
+    resultCount: query ? groups.reduce((n, g) => n + g.count, 0) : 0,
+    /* 1.0.35：全局更新提示。优先用后端 updateSummary（后台扫描权威值），
+       同时用 visible 的 update 字段兜底（保证与卡片徽标一致）。 */
+    updateAvailable: (function () {
+      var s = raw && raw.updateSummary;
+      var n = s && s.enabled ? (s.available || 0) : 0;
+      if (!n) n = visible.filter(function (c) { return c.update && c.update.hasUpdate; }).length;
+      return n;
+    })(),
+    updateNames: (raw && raw.updateSummary && raw.updateSummary.enabled)
+      ? (function () {
+          var out = [];
+          (raw.containers || []).forEach(function (c) {
+            if (c.update && c.update.hasUpdate) out.push(c.name);
+          });
+          return out;
+        })()
+      : [],
+    /* 横幅点击跳转目标：优先取一个当前可见、有更新的容器 id（visible 是原始容器数组，
+       更新状态在 c.update.hasUpdate，卡片层的 hasUpdate 是 containerCard 转换后才有的） */
+    updateFirstId: (function () {
+      var hit = visible.filter(function (c) { return c.update && c.update.hasUpdate; })[0];
+      return hit ? (hit.id || '') : '';
+    })()
   };
 }
 
@@ -1341,6 +1366,18 @@ Page({
 
   openDetail(e) {
     wx.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(e.currentTarget.dataset.id) });
+  },
+
+  /* 1.0.35：更新提示入口——横幅点击跳首个有更新的容器，卡片徽标点击跳该容器。
+     升级决策权仍在用户手里：只负责导航到详情页，不触发任何升级动作。 */
+  goUpdate(e) {
+    const id = (e && e.currentTarget.dataset && e.currentTarget.dataset.id)
+      || (this.data.vm && this.data.vm.updateFirstId);
+    if (!id) {
+      wx.showToast({ title: '暂无可更新的容器', icon: 'none' });
+      return;
+    }
+    wx.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) + '&tab=update' });
   },
 
   openLogs(e) {

@@ -183,6 +183,7 @@
         '<div class="grow ct-meta"><span class="ct-name">' + e(card.name) + warnTag + '</span><span class="ct-image">' + e(card.imageShort) + '</span></div>' +
         '<div class="ct-state"><span class="led" style="' + ledStyle + '"></span><span>' + e(card.stateText) + '</span>' +
           (card.isSelf ? '<span class="self-flag" title="运行管理面板的容器，已禁用停止/重启/升级">◆ 本体</span>' : '') +
+          (card.hasUpdate ? '<span class="upd-flag" data-ev="goUpdate" data-catch="1" data-id="' + attr(card.id) + '" title="后台检测到新镜像，点击查看">↻ 新镜像</span>' : '') +
         '</div>' +
       '</div>' +
       '<span class="ct-status">' + e(card.status) + '</span>' +
@@ -366,7 +367,17 @@
     var head = '<div class="page index-page ' + (vm.wallpaperUrl && !themeOn() ? 'has-wall' : '') + '">' + bgLayer(vm) + '<div class="content">';
     if (d.viewState === 'blank') return head + welcome() + '</div></div>';
 
-    var body = hero(vm, d) + searchBar(d);
+    /* 1.0.35：全局更新提示横幅——只提示、升级决策权仍在用户手里 */
+    var updateBanner = (d.viewState === 'ready' && vm.updateAvailable > 0)
+      ? '<div class="update-banner" data-ev="goUpdate" data-catch="1">' +
+          '<span class="ub-icon">↻</span>' +
+          '<span class="ub-text">' + e(vm.updateAvailable) + ' 个容器有可用更新</span>' +
+          '<span class="ub-names">' + e((vm.updateNames && vm.updateNames[0]) || '') +
+            (vm.updateNames && vm.updateNames.length > 1 ? ' 等' : '') + '</span>' +
+          '<span class="ub-go">查看 ›</span>' +
+        '</div>'
+      : '';
+    var body = hero(vm, d) + updateBanner + searchBar(d);
     if (d.viewState === 'loading') {
       body += stateCard('◌', '正在连接 NAS', '读取容器列表与外观配置…');
     } else if (d.viewState === 'error') {

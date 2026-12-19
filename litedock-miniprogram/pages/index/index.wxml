@@ -63,6 +63,14 @@
       </view>
     </view>
 
+    <!-- 1.0.35：后台检测到可用更新的全局提示（只提示，升级由用户手动点） -->
+    <view wx:if="{{vm.updateAvailable > 0}}" class="update-banner" bindtap="goUpdate">
+      <text class="ub-icon">↻</text>
+      <text class="ub-text">{{vm.updateAvailable}} 个容器有可用更新</text>
+      <text class="ub-names">{{vm.updateNames[0]}}{{vm.updateNames.length > 1 ? ' 等' : ''}}</text>
+      <text class="ub-go">查看 ›</text>
+    </view>
+
     <!-- 搜索 -->
     <view class="search-bar">
       <text class="search-icon">⌕</text>
@@ -131,6 +139,7 @@
                     <view class="led" style="background:{{card.ledColor}}"></view>
                     <text>{{card.stateText}}</text>
                     <text wx:if="{{card.isSelf}}" class="self-flag">◆ 本体</text>
+                    <text wx:if="{{card.hasUpdate}}" class="upd-flag" catchtap="goUpdate" data-id="{{card.id}}">↻ 新镜像</text>
                   </view>
                 </view>
 

@@ -1,4 +1,4 @@
-/* LiteDock 1.0.34 主题模式 —— 真实浏览器（CDP）验证
+/* LiteDock 1.0.35 —— 真实浏览器（CDP）验证
  *
  * 与既有 verify_* 同款做法：起真实 Chrome、连真实 CDP、走真实 DOM 事件，
  * 读 getComputedStyle 拿浏览器实际算出的颜色，而不是读源码字符串自证。
@@ -84,7 +84,7 @@ async function waitFor(fn, timeout, label) {
       return n > 0;
     }, 20000, 'cards rendered');
 
-    console.log('=== LiteDock 1.0.34 主题模式 —— 真实浏览器（CDP）验证 ===\n');
+    console.log('=== LiteDock 1.0.35 —— 真实浏览器（CDP）验证 ===\n');
 
     // ---- 1. 默认模式：自定义，壁纸可见 ----
     console.log('[1] 默认模式（未开启主题）');

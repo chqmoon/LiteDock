@@ -775,6 +775,45 @@
       '<div class="stat"><span>' + esc(i.name || "Docker") + '</span><b style="font-size:11px;font-weight:500">' + esc(i.version || "") + "</b></div>";
     $("#footLeft").textContent = (state.config.title || "LiteDock") + (state.demo ? " · 演示模式（未连接 Docker）" : " · 极简本地容器管理面板");
     $("#footRight").textContent = state.demo ? "示例数据" : "最后刷新 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    renderUpdateBanner();
+  }
+
+  /* 1.0.35：全局更新提示横幅。数据来自后端 updateSummary（后台扫描缓存），
+     不是用户手动点出来的；点击可滚动到第一个有更新的容器。升级决策仍在用户。 */
+  function renderUpdateBanner() {
+    var old = $("#updateBanner");
+    var us = (state.data && state.data.updateSummary) || {};
+    var n = us.available || 0;
+    if (state.demo || !us.enabled || !n) {
+      if (old) old.remove();
+      return;
+    }
+    var names = ((state.data && state.data.containers) || [])
+      .filter(function (c) { return (c.update && c.update.hasUpdate); })
+      .map(function (c) { return c.name; });
+    if (!old) {
+      old = document.createElement("button");
+      old.id = "updateBanner";
+      old.type = "button";
+      old.className = "update-banner";
+      var board = $("#board");
+      if (board && board.parentNode) board.parentNode.insertBefore(old, board);
+    }
+    old.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v5m0 3h.01"/><circle cx="12" cy="12" r="9"/></svg>' +
+      '<span>' + n + ' 个容器有可用更新</span>' +
+      '<em>' + esc(names.slice(0, 3).join("、")) + (names.length > 3 ? " 等" : "") + '</em>' +
+      '<b>查看 →</b>';
+    old.onclick = function () {
+      var t = null;
+      ((state.data && state.data.containers) || []).some(function (c) {
+        if (c.update && c.update.hasUpdate) {
+          t = document.querySelector('[data-ctname="' + (window.CSS && CSS.escape ? CSS.escape(c.name) : c.name) + '"]');
+          return !!t;
+        }
+        return false;
+      });
+      if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
   }
 
   function renderBoard() {
@@ -918,6 +957,11 @@
       if (d && d.code === "NEED_AUTH") { onNeedAuth(); return; }
       state.demo = false;
       state.data = d;
+      // 1.0.35：后端后台扫描的更新状态为权威来源，逐容器同步到徽标用的 updates 表。
+      // 单容器手动 check 的即时结果会在下一次 15s 静默刷新后被后端状态对齐。
+      (d.containers || []).forEach(function (c) {
+        if (c.update) state.updates[c.name] = !!c.update.hasUpdate;
+      });
       state.assets = d.assets || { wallpaper: [], icon: [], card: [] };
       // 有未保存的改动时保留本地预览，避免 15 秒自动刷新把设置冲掉
       if (!state.dirty) {
@@ -1187,6 +1231,14 @@
           '<div class="hint">开启后，同一个 Docker Compose 项目里的多个容器默认合并成一张卡片，点「展开」看全部；搜索时会自动展开。关掉即恢复每个容器一张卡片。</div>' +
           '<div class="field"><label>紧凑模式</label><input type="checkbox" data-cfg-ck="compact"' + (c.compact ? " checked" : "") + ' style="width:auto"></div>' +
           '<div class="hint">紧凑模式只改变显示密度，与主题外观无关，主题模式下同样可用。</div>' +
+        "</div>" +
+        '<div class="sec"><h3>更新检测</h3>' +
+          '<div class="field"><label>自动检查更新</label><input type="checkbox" data-cfg-ck="updateCheckEnabled"' + (c.updateCheckEnabled !== false ? " checked" : "") + ' style="width:auto"></div>' +
+          '<div class="field"><label>检查周期</label><select data-cfg="updateCheckHours">' +
+            [3, 6, 12, 24].map(function (h) { return '<option value="' + h + '"' + (Number(c.updateCheckHours || 6) === h ? " selected" : "") + '>每 ' + h + ' 小时</option>'; }).join("") +
+          "</select></div>" +
+          '<div class="field"><label>Registry 代理</label><input type="text" data-cfg="registryProxy" value="' + esc(c.registryProxy || "") + '" placeholder="留空则直连"></div>' +
+          '<div class="hint">后台自动检查全部容器的镜像更新，只提示不自动升级（升级由你手动点）。直连 registry 不通的环境可填 HTTP 代理地址（如 http://192.168.1.5:7897）；留空时先直连，失败自动改用本地比对。</div>' +
         "</div>" +
         '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>顶部状态栏</h3>' +
           '<div class="field"><label>背景图</label><select data-tb="image">' + tbOpts + "</select></div>" +
@@ -1516,6 +1568,15 @@
 
 
   $("#btnRefresh").addEventListener("click", function () { load(); });
+  /* 1.0.35：手动强制检查全部容器更新（异步扫描，完成后靠 15s 轮询自动刷新显示）。 */
+  $("#btnCheckAll").addEventListener("click", function () {
+    var b = this;
+    b.disabled = true; b.style.opacity = ".5";
+    api("/api/updates/refresh", { method: "POST" })
+      .then(function (r) { toast(r && r.ok ? "已在后台检查全部容器更新，稍后显示结果" : "触发失败", r && r.ok ? "ok" : "err"); })
+      .catch(function (e) { toast("请求失败：" + e, "err"); })
+      .then(function () { b.disabled = false; b.style.opacity = ""; });
+  });
   $("#btnSettings").addEventListener("click", function () { openDrawer(); });
   $("#btnCloseDrawer").addEventListener("click", closeDrawer);
   $("#drawerMask").addEventListener("click", closeDrawer);

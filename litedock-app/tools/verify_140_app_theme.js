@@ -1,4 +1,4 @@
-/* LiteDock 1.0.34 主题模式 —— APP 端真实浏览器（CDP）验证
+/* LiteDock 1.0.35 —— APP 端真实浏览器（CDP）验证
  *
  * 与 Web 端 verify_139_theme_cdp.js 同款做法：起真实 Chrome、连真实 CDP、
  * 走真实 DOM 事件链（element.click() 触发 wx-shim 的委托监听），
