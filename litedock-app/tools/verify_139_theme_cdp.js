@@ -208,9 +208,9 @@ async function waitFor(fn, timeout, label) {
       };
     })()`);
     ok('① 状态条 4px', card.stateBar === '4px', card.stateBar);
-    ok('② 右上角状态圆点存在（::after 非 none）', card.dotContent !== 'none' && card.dotContent !== '', card.dotContent);
-    ok('③ 状态圆点 8px 圆形', card.dotW === '8px' && card.dotH === '8px' && card.dotRadius === '50%', card.dotW + '/' + card.dotH + '/' + card.dotRadius);
-    ok('④ 状态圆点有主题色', card.dotBg && card.dotBg !== 'rgba(0, 0, 0, 0)', card.dotBg);
+    ok('② 右上角状态圆点已移除（1.0.37，::after 无 content）', card.dotContent === 'none' || card.dotContent === '' || card.dotContent === 'normal', String(card.dotContent));
+    ok('③ 圆点尺寸归零（width 为 auto/0）', card.dotW === 'auto' || card.dotW === '0px', card.dotW);
+    ok('④ 状态条保留（状态表达 fallback）', card.stateBar === '4px', card.stateBar);
     ok('⑤ 停止态透明度降到 0.72', card.stopOpacity === '0.72' || card.stopOpacity === null, card.stopOpacity);
     ok('⑥ 停止态降饱和', card.stopFilter && card.stopFilter.indexOf('saturate') >= 0, card.stopFilter);
     ok('⑦ 资源条用主题强调色渐变', card.barGrad.indexOf('gradient') >= 0, card.barGrad);

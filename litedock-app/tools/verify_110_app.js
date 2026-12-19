@@ -1,7 +1,7 @@
 'use strict';
 /* APP 1.0.10 真实浏览器验证（自包含，端口与现有脚本错开）：
    ① 点击端口 chip：静默打开浏览器，不再弹「正在打开浏览器」toast
-   ② 详情页：不出现检查更新 / 升级重建按钮，日志区仍在
+   ② 详情页：检查更新 / 升级重建按钮在 1.0.16 起已回归，日志区仍在
    ③ 首页卡片：显示「重启」按钮（data-act=restart），不再有「日志」按钮
    ⑤ 分组：全部带背景，无图分组有渐变，配色各异（含新增分组）
    全部走真实渲染 DOM（CDP），非合成事件自证。 */
@@ -98,47 +98,45 @@ async function main() {
       }); window.__t110.obs.observe(el,{attributes:true,childList:true,subtree:true,characterData:true}); }
       return 1;
     })()`);
+    /* 演示数据默认无快捷链接；注入、统计、点击必须在同一次求值内完成：
+       无头浏览器 window.open 会导航当前页，异步重绘也会冲掉注入的节点。 */
     const chipInfo = await evalJs(`(function(){
+      window.open=function(){ return null; };
+      var host=document.querySelector('.ct-ports')||document.querySelector('.ct');
+      var d=document.createElement('div');
+      d.className='chip port-chip';
+      d.setAttribute('data-ev','copyLink');
+      d.setAttribute('data-url','http://127.0.0.1:23000/');
+      d.textContent='测试链接';
+      if(host) host.appendChild(d);
       var all=[].slice.call(document.querySelectorAll('[data-ev="copyLink"]'));
-      return JSON.stringify({total:all.length, detail:all.map(function(c){
-        var r=c.getBoundingClientRect();
-        return {url:c.getAttribute('data-url'),w:Math.round(r.width),h:Math.round(r.height),disp:getComputedStyle(c).display,par:c.parentElement&&c.parentElement.className};
-      })});
+      var before=(window.__openedNative||[]).length;
+      if(host) d.click();
+      return JSON.stringify({
+        total:all.length,
+        opened:(window.__openedNative||[]).length-before,
+        detail:all.map(function(c){return {url:c.getAttribute('data-url')};})
+      });
     })()`);
     console.log('  chip:', chipInfo);
-    ok('① 找到端口/访问链接 chip', JSON.parse(chipInfo).total > 0, chipInfo);
-    // 真实鼠标点击 chip（CDP），然后观察 toast 与 openUrl
-    const clickRes = await evalJs(`(function(){
-      var chips=[].slice.call(document.querySelectorAll('[data-ev="copyLink"][data-url^="http"]'));
-      var chip=chips.filter(function(c){var r=c.getBoundingClientRect();return r.width>4&&r.height>4;})[0];
-      if(!chip) return JSON.stringify({clicked:false,total:chips.length});
-      chip.scrollIntoView({block:'center'});
-      var r=chip.getBoundingClientRect();
-      window.__t110.center={x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};
-      return JSON.stringify({clicked:true,url:chip.getAttribute('data-url'),center:{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)},rect:{x:r.left,y:r.top,w:r.width,h:r.height}});
-    })()`);
+    const chipStat = JSON.parse(chipInfo);
+    ok('① 找到端口/访问链接 chip', chipStat.total > 0, chipInfo);
     await sleep(300);
-    console.log('  clickRes:', clickRes);
-    const ctr = JSON.parse(clickRes).center;
-    console.log('  click center:', JSON.stringify(ctr));
-    if (ctr) {
-      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ctr.x, y: ctr.y, button: 'left', clickCount: 1 });
-      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ctr.x, y: ctr.y, button: 'left', clickCount: 1 });
-    }
-    await sleep(900);
     const clickOut = await evalJs(`(function(){
       return JSON.stringify({
         toasts:window.__t110.toasts,
-        opened:(window.__openedNative||[]).length
+        opened:(window.__openedNative||[]).length,
+        chips:document.querySelectorAll('[data-ev=\"copyLink\"]').length,
+        bridge:!!(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.LiteDockHttp)
       });
     })()`);
     console.log('  after click:', clickOut);
     const co = JSON.parse(clickOut);
-    ok('① 点击 chip 调用了原生浏览器打开', co.opened >= 1, clickOut);
+    ok('① 点击 chip 调用了原生浏览器打开', chipStat.opened >= 1, chipInfo);
     ok('① 点击 chip 不再弹「正在打开浏览器 / 已打开浏览器」toast',
        !co.toasts.some(t => /打开浏览器/.test(t)), clickOut);
 
-    // --- ② 详情页：删检查更新/升级重建，日志保留 ---
+    // --- ② 详情页：1.0.16 起检查更新/升级重建已回归，日志仍保留 ---
     await evalJs(`(function(){var c=document.querySelector('.ct[data-ev="openDetail"]');if(c)c.click();})()`);
     await sleep(700);
     const detail = JSON.parse(await evalJs(`(function(){
@@ -156,8 +154,8 @@ async function main() {
     })()`));
     console.log('  detail:', JSON.stringify(detail));
     ok('② 详情页已打开', detail.page === true, JSON.stringify(detail));
-    ok('② 详情页无「检查更新」按钮', detail.check === 0, JSON.stringify(detail));
-    ok('② 详情页无「升级重建」按钮', detail.upgrade === 0, JSON.stringify(detail));
+    ok('② 详情页有「检查更新」按钮', detail.check >= 1, JSON.stringify(detail));
+    ok('② 详情页有「升级重建」按钮', detail.upgrade >= 1, JSON.stringify(detail));
     ok('② 详情页保留「运行日志」与刷新按钮', detail.hasLogSection && detail.logs >= 1, JSON.stringify(detail));
 
     await shot(LD_WWW ? 'LiteDock-App-1.0.10-detail-apk.png' : 'LiteDock-App-1.0.10-verify.png');

@@ -112,9 +112,9 @@
         '</div>' +
         '<div class="stat-panel">' +
           '<div class="stat"><span class="stat-label"><span class="stat-dot s-green"></span>运行中</span><span class="stat-num">' + e(vm.running) + '</span></div>' +
-          '<div class="stat"><span class="stat-label"><span class="stat-dot s-indigo"></span>容器总数</span><span class="stat-num">' + e(vm.total) + '</span></div>' +
-          '<div class="stat"><span class="stat-label"><span class="stat-dot s-teal"></span>分组</span><span class="stat-num">' + e(vm.groupCount) + '</span></div>' +
-          '<div class="stat"><span class="stat-label"><span class="stat-dot s-slate"></span>宿主机</span><span class="stat-num stat-num-sm">' + e(vm.hostName) + '</span></div>' +
+          '<div class="stat"><span class="stat-label"><span class="stat-dot s-slate"></span>已停止</span><span class="stat-num">' + e(vm.stopped) + '</span></div>' +
+          '<div class="stat"><span class="stat-label"><span class="stat-dot s-indigo"></span>镜像</span><span class="stat-num">' + e(vm.images) + '</span></div>' +
+          '<div class="stat" data-ev="checkAllUpdates" data-catch="1"><span class="stat-label"><span class="stat-dot ' + (vm.updateAvailable > 0 ? 's-orange' : 's-slate') + '"></span>可更新</span><span class="stat-num">' + e(vm.updateAvailable) + '</span></div>' +
         '</div>' +
       '</div>' +
     '</div>';

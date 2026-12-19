@@ -324,6 +324,10 @@ module.exports = {
      因此调用方对超时要提示「稍后下拉刷新确认结果」，不要说操作必然失败。 */
   action: (id, act) => request('POST', '/api/container/' + encodeURIComponent(id) + '/' + act, undefined, 60000),
   checkUpdate: (id) => request('POST', '/api/container/' + encodeURIComponent(id) + '/check', undefined, 60000),
+  /* 1.0.36：检查全部容器更新——与 Web「检查全部」同一端点，后端同步等扫描完成后返回。
+     APP 走 Capacitor 原生 HTTP，超时可放到 90s（与后端 90s 上限一致）；小程序真机限 60s，
+     超时兜底提示「稍后下拉刷新」，不会误报失败。 */
+  refreshAll: () => request('POST', '/api/updates/refresh', undefined, 90000),
   upgrade: (id) => request('POST', '/api/container/' + encodeURIComponent(id) + '/upgrade', undefined, 60000),
   /* 1.0.15：Compose 项目整体启停（后端按 depends_on 拓扑排序） */
   projectAction: (project, act) => request('POST', '/api/project/' + encodeURIComponent(project) + '/' + act, undefined, 60000),
@@ -1378,6 +1382,32 @@ Page({
       return;
     }
     wx.navigateTo({ url: '/pages/detail/detail?id=' + encodeURIComponent(id) + '&tab=update' });
+  },
+
+  /* 1.0.36：顶栏「可更新 N」点击 = 检查全部容器更新（与 Web「检查全部」同口径）。
+     后端同步等扫描完成后返回 available/checkedAt，前端给明确回音并立即刷新，不再「稍后无反应」。 */
+  checkAllUpdates() {
+    if (this._checkingAll) return;
+    this._checkingAll = true;
+    wx.showLoading({ title: '正在检查全部容器…', mask: true });
+    api.refreshAll().then((r) => {
+      wx.hideLoading();
+      this._checkingAll = false;
+      const ok = r && r.ok && r.data && r.data.ok;
+      const n = ok ? (r.data.available || 0) : 0;
+      ui.toast({
+        title: ok ? (n > 0 ? '检查完成：发现 ' + n + ' 个可更新' : '检查完成：全部已是最新')
+                  : '检查未完成，请稍后下拉刷新',
+        duration: 2600
+      });
+      /* 无论成功失败都拉一次最新状态：后端扫描线程可能仍在收尾 */
+      return this.load(false, true);
+    }).catch(() => {
+      wx.hideLoading();
+      this._checkingAll = false;
+      ui.toast({ title: '检查超时，服务端可能仍在执行，稍后下拉刷新', duration: 3000 });
+      return this.load(false, true);
+    });
   },
 
   openLogs(e) {

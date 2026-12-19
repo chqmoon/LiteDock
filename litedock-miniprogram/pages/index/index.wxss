@@ -50,6 +50,7 @@
 .s-indigo { background: #7c8cff; }
 .s-teal { background: #32b6a8; }
 .s-slate { background: #9aa3b8; }
+.s-orange { background: #f0aa3c; }
 .stat-num {
   display: block;
   font-size: 40rpx;

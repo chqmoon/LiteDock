@@ -153,7 +153,8 @@
   var state = {
     data: null, config: {}, assets: { wallpaper: [], icon: [], card: [] },
     query: "", tab: "wall", demo: false, busy: {}, updates: {}, timer: null,
-    dirty: false   // 有未保存的外观改动时，自动刷新不覆盖本地预览
+    dirty: false,  // 有未保存的外观改动时，自动刷新不覆盖本地预览
+    checkingAll: false  // 1.0.42：检查请求在途，状态区需实时显示进度
   };
   var BUILTIN_WALLS = [
     { url: "/assets/wallpapers/aurora.jpg", name: "极光" },
@@ -764,56 +765,43 @@
 
   function renderSummary() {
     var i = (state.data && state.data.info) || {};
+    /* 1.0.36：第 4 项由「宿主机名 + Docker 版本」改为「可更新 N」。
+       宿主机/版本信息在设置抽屉的「关于」页已有（宿主机 / Docker API），顶栏不重复；
+       顶栏统一为运行中/已停止/镜像/可更新四个 stat，可更新数来自后端 updateSummary。 */
+    var us = (state.data && state.data.updateSummary) || {};
+    var upd = us.available == null ? "–" : us.available;
+    var updCls = (us.available > 0) ? "pause" : "gray";
     var items = [
       { cls: "green", label: "运行中", v: i.running == null ? "–" : i.running },
       { cls: "gray", label: "已停止", v: i.stopped == null ? "–" : i.stopped },
       { cls: "", label: "镜像", v: i.images == null ? "–" : i.images }
     ];
-    $("#summary").innerHTML = items.map(function (x) {
+    var html = items.map(function (x) {
       return '<div class="stat"><i class="dot ' + x.cls + '"></i><span>' + x.label + '</span><b>' + x.v + "</b></div>";
-    }).join("") +
-      '<div class="stat"><span>' + esc(i.name || "Docker") + '</span><b style="font-size:11px;font-weight:500">' + esc(i.version || "") + "</b></div>";
+    }).join("");
+    /* 1.0.40：可更新项改为可点击——有更新时点一下滚动定位到第一个有更新的容器，
+       取代原来顶栏下方那条重复信息的横幅。 */
+    html += '<div class="stat stat-clickable' + (us.available > 0 ? " has-upd" : "") + '" id="statUpdate" title="' +
+      (us.available > 0 ? "点击查看有更新的容器" : "暂无可更新") + '">' +
+      '<i class="dot ' + updCls + '"></i><span>可更新</span><b>' + upd + "</b></div>";
+    $("#summary").innerHTML = html;
     $("#footLeft").textContent = (state.config.title || "LiteDock") + (state.demo ? " · 演示模式（未连接 Docker）" : " · 极简本地容器管理面板");
     $("#footRight").textContent = state.demo ? "示例数据" : "最后刷新 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
-    renderUpdateBanner();
   }
 
-  /* 1.0.35：全局更新提示横幅。数据来自后端 updateSummary（后台扫描缓存），
-     不是用户手动点出来的；点击可滚动到第一个有更新的容器。升级决策仍在用户。 */
-  function renderUpdateBanner() {
-    var old = $("#updateBanner");
-    var us = (state.data && state.data.updateSummary) || {};
-    var n = us.available || 0;
-    if (state.demo || !us.enabled || !n) {
-      if (old) old.remove();
-      return;
-    }
-    var names = ((state.data && state.data.containers) || [])
-      .filter(function (c) { return (c.update && c.update.hasUpdate); })
-      .map(function (c) { return c.name; });
-    if (!old) {
-      old = document.createElement("button");
-      old.id = "updateBanner";
-      old.type = "button";
-      old.className = "update-banner";
-      var board = $("#board");
-      if (board && board.parentNode) board.parentNode.insertBefore(old, board);
-    }
-    old.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v5m0 3h.01"/><circle cx="12" cy="12" r="9"/></svg>' +
-      '<span>' + n + ' 个容器有可用更新</span>' +
-      '<em>' + esc(names.slice(0, 3).join("、")) + (names.length > 3 ? " 等" : "") + '</em>' +
-      '<b>查看 →</b>';
-    old.onclick = function () {
-      var t = null;
-      ((state.data && state.data.containers) || []).some(function (c) {
-        if (c.update && c.update.hasUpdate) {
-          t = document.querySelector('[data-ctname="' + (window.CSS && CSS.escape ? CSS.escape(c.name) : c.name) + '"]');
-          return !!t;
-        }
-        return false;
-      });
-      if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
+  /* 1.0.40：横幅已移除（信息在顶栏「可更新 N」已展示）。顶栏可更新项点击后
+     滚动定位到第一个有更新的容器——保留原横幅唯一的实用价值（快速跳转）。 */
+  function scrollToFirstUpdate() {
+    var t = null;
+    ((state.data && state.data.containers) || []).some(function (c) {
+      if (c.update && c.update.hasUpdate) {
+        t = document.querySelector('[data-ctname="' + (window.CSS && CSS.escape ? CSS.escape(c.name) : c.name) + '"]');
+        return !!t;
+      }
+      return false;
+    });
+    if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "center" });
+    else toast("没有找到可更新的容器（可能已隐藏或被筛选）", "ok");
   }
 
   function renderBoard() {
@@ -949,6 +937,37 @@
       '<div class="ct-ops">' + ops + "</div></article>";
   }
 
+  /* 1.0.42：更新板块状态原地刷新——只改三个数值和按钮，不重建抽屉 DOM，
+     所以 15s 轮询/检查期间用户正在填的代理地址等未保存输入不会被冲掉。 */
+  function paintUpdateStatus(us) {
+    if (state.tab !== "update") return;
+    var a = $("#updAvail"), m = $("#updMode"), t = $("#updTime");
+    if (!a || !m || !t) return;               // 面板没打开，无需刷新
+    us = us || {};
+    var scanning = !!us.scanning || !!state.checkingAll;
+    var modeTxt = ({ "digest-proxy": "摘要比对（走代理·秒级）", "digest-direct": "摘要比对（直连·秒级）",
+                     "pull": "本地 pull 复核" })[us.netMode] || "尚未检测";
+    var statusTxt;
+    if (scanning) {
+      var pg = us.progress || {};
+      statusTxt = "检测中" + (pg.total ? " " + (pg.done || 0) + "/" + pg.total : "") + "…";
+    } else if (us.lastError) {
+      statusTxt = "上次失败：" + us.lastError;
+    } else {
+      statusTxt = us.checkedAt ? new Date(us.checkedAt * 1000).toLocaleString("zh-CN", { hour12: false }) : "尚未检测";
+    }
+    a.textContent = (us.available || 0) + " 个容器";
+    m.textContent = modeTxt;
+    t.textContent = statusTxt;
+    t.style.color = scanning ? "var(--accent,#7c8cff)" : (us.lastError ? "var(--warn,#e0a458)" : "");
+    var btn = $("#btnCheckAllDrawer");
+    if (btn) {
+      btn.disabled = scanning;
+      btn.textContent = scanning ? "检测中…请稍候" : "立即检查全部";
+      btn.style.opacity = scanning ? ".5" : "";
+    }
+  }
+
   /* ---------------- 数据加载 ---------------- */
   function load(silent) {
     if (!silent) $("#btnRefresh").style.opacity = ".5";
@@ -973,6 +992,8 @@
         if (!window.LDThemes.has(state.config.theme)) state.config.theme = window.LDThemes.DEFAULT_THEME;
       }
       applyConfig(); renderSummary(); renderBoard();
+      /* 1.0.42：更新页也随 15s 轮询刷新状态（原地更新，不重建抽屉）。 */
+      if (state.tab === "update") paintUpdateStatus(d.updateSummary || {});
       if (state.tab === "icon" || state.tab === "wall" || state.tab === "group") renderDrawer();
     }).catch(function () {
       if (state.data) { return; }  // 已有真实数据，网络抖动不切演示
@@ -1232,14 +1253,6 @@
           '<div class="field"><label>紧凑模式</label><input type="checkbox" data-cfg-ck="compact"' + (c.compact ? " checked" : "") + ' style="width:auto"></div>' +
           '<div class="hint">紧凑模式只改变显示密度，与主题外观无关，主题模式下同样可用。</div>' +
         "</div>" +
-        '<div class="sec"><h3>更新检测</h3>' +
-          '<div class="field"><label>自动检查更新</label><input type="checkbox" data-cfg-ck="updateCheckEnabled"' + (c.updateCheckEnabled !== false ? " checked" : "") + ' style="width:auto"></div>' +
-          '<div class="field"><label>检查周期</label><select data-cfg="updateCheckHours">' +
-            [3, 6, 12, 24].map(function (h) { return '<option value="' + h + '"' + (Number(c.updateCheckHours || 6) === h ? " selected" : "") + '>每 ' + h + ' 小时</option>'; }).join("") +
-          "</select></div>" +
-          '<div class="field"><label>Registry 代理</label><input type="text" data-cfg="registryProxy" value="' + esc(c.registryProxy || "") + '" placeholder="留空则直连"></div>' +
-          '<div class="hint">后台自动检查全部容器的镜像更新，只提示不自动升级（升级由你手动点）。直连 registry 不通的环境可填 HTTP 代理地址（如 http://192.168.1.5:7897）；留空时先直连，失败自动改用本地比对。</div>' +
-        "</div>" +
         '<div class="sec' + (isTheme ? " locked-sec" : "") + '"><h3>顶部状态栏</h3>' +
           '<div class="field"><label>背景图</label><select data-tb="image">' + tbOpts + "</select></div>" +
           '<div class="field"><label>模糊</label><input type="range" min="0" max="20" step="1" value="' + (tb.blur == null ? 6 : tb.blur) + '" data-tb="blur"><span class="val">' + (tb.blur == null ? 6 : tb.blur) + "px</span></div>" +
@@ -1348,6 +1361,46 @@
           }).join("");
           return '<div class="bind-row"><span' + rowTitle(r) + '>' + esc(r.label) + rowTag(r) + '</span><select data-iconbind="' + esc(r.key) + '">' + opts + "</select></div>";
         }).join("") + "</div>" + saveRow();
+    } else if (state.tab === "update") {
+      /* 1.0.40：独立「更新」板块——从「外观」里移出，集中管理检测设置与状态。
+         1.0.41：检测中显示实时进度（done/total），上次检测显示失败原因，不再一片空白。 */
+      var us = (state.data && state.data.updateSummary) || {};
+      /* 1.0.42：检查请求在途时也按「检测中」显示，按钮禁用。 */
+      var scanning = !!us.scanning || !!state.checkingAll;
+      var modeTxt = ({ "digest-proxy": "摘要比对（走代理·秒级）", "digest-direct": "摘要比对（直连·秒级）",
+                       "pull": "本地 pull 复核" })[us.netMode] || "尚未检测";
+      var chkAt = us.checkedAt ? new Date(us.checkedAt * 1000).toLocaleString("zh-CN", { hour12: false }) : "尚未检测";
+      var statusTxt, statusCls = "";
+      if (scanning) {
+        var pg = us.progress || {};
+        statusTxt = "检测中" + (pg.total ? " " + (pg.done || 0) + "/" + pg.total : "") + "…";
+        statusCls = ' style="color:var(--accent,#7c8cff)"';
+      } else if (us.lastError) {
+        statusTxt = "上次失败：" + us.lastError;
+        statusCls = ' style="color:var(--warn,#e0a458)"';
+      } else {
+        statusTxt = chkAt;
+      }
+      body.innerHTML =
+        '<div class="sec"><h3>检测状态</h3>' +
+          '<div class="row-card">' +
+            '<div class="kv"><span>可更新</span><b id="updAvail">' + (us.available || 0) + ' 个容器</b></div>' +
+            '<div class="kv"><span>当前模式</span><b id="updMode">' + esc(modeTxt) + '</b></div>' +
+            '<div class="kv"><span>上次检测</span><b id="updTime"' + statusCls + '>' + esc(statusTxt) + '</b></div>' +
+          "</div>" +
+          '<button class="btn wide" id="btnCheckAllDrawer" style="margin-top:10px"' + (scanning ? " disabled" : "") + '>' +
+            (scanning ? "检测中…请稍候" : "立即检查全部") + '</button>' +
+          '<div class="hint">只提示不自动升级——升级由你手动点卡片上的「升级」。摘要比对直接读远端清单，不下载镜像层，通常几秒完成；只有仓库不可达时才回退 pull 复核。</div>' +
+        "</div>" +
+        '<div class="sec"><h3>检测设置</h3>' +
+          '<div class="field"><label>自动检查更新</label><input type="checkbox" data-cfg-ck="updateCheckEnabled"' + (c.updateCheckEnabled !== false ? " checked" : "") + ' style="width:auto"></div>' +
+          '<div class="field"><label>检查周期</label><select data-cfg="updateCheckHours">' +
+            [3, 6, 12, 24].map(function (h) { return '<option value="' + h + '"' + (Number(c.updateCheckHours || 6) === h ? " selected" : "") + '>每 ' + h + ' 小时</option>'; }).join("") +
+          "</select></div>" +
+          '<div class="field"><label>Registry 代理</label><input type="text" id="proxyInput" data-cfg="registryProxy" value="' + esc(c.registryProxy || "") + '" placeholder="留空则直连"></div>' +
+          '<button class="btn wide" id="btnTestProxy" style="margin-top:6px">检测代理连通性</button>' +
+          '<div class="hint" id="proxyTestResult" style="margin-top:6px">可填 HTTP 代理地址（如 http://192.168.1.5:7897）加速检测。<b>代理开关全自动适配</b>：开着走秒级摘要比对，关着自动改用本地 pull 复核——不用跟着代理开关手动改这里。留空则直连，直连不通时同样自动降级，不影响检测准确性。点「检测」用当前填写的地址实测，不会先保存。</div>' +
+        "</div>" + saveRow();
     } else if (state.tab === "backup") {
       /* 1.0.24：升级备份管理。列表异步拉取，不进 /api/state，避免污染主流程。 */
       body.innerHTML =
@@ -1465,6 +1518,32 @@
     }
     var del = t.closest("[data-delicon]");
     if (del) { toast("删除上传文件请在 NAS 的 data/uploads/icon/ 目录操作（避免误删）"); return; }
+    if (t.closest("#statUpdate")) return scrollToFirstUpdate();
+    if (t.closest("#btnCheckAllDrawer")) return checkAllUpdates(t.closest("#btnCheckAllDrawer"));
+    if (t.closest("#btnTestProxy")) {
+      var pi = $("#proxyInput");
+      var pv = pi ? pi.value.trim() : "";
+      var imgs = ((state.data && state.data.containers) || []).map(function (x) { return x.image; });
+      var btn = t.closest("#btnTestProxy");
+      btn.disabled = true;
+      var hint = $("#proxyTestResult");
+      if (hint) hint.innerHTML = "正在检测" + (pv ? "代理 " + esc(pv) : "直连") + "…";
+      postJSON("/api/proxy/test", { proxy: pv, images: imgs })
+        .then(function (r) {
+          if (!hint) return;
+          var saved = ((state.config && state.config.registryProxy) || "").trim();
+          // 1.0.41：用户最常见的困惑——点「检测」显示可用，但模式仍显示"直连"。
+          // 原因是检测用输入框当前值、不写配置，后台扫描只读已保存的值。这里明确提示。
+          var unsaved = (pv !== saved)
+            ? '<div style="color:var(--warn);margin-top:4px">注意：检测只用了输入框里的地址，尚未写入配置。要让后台扫描也走这个代理，请点下方「保存设置」。</div>'
+            : "";
+          hint.innerHTML = '<b style="color:' + (r && r.reachable ? "var(--st-run)" : "var(--warn)") + '">' +
+            esc((r && r.message) || "检测失败") + "</b>" + unsaved;
+        })
+        .catch(function (e) { if (hint) hint.innerHTML = '<b style="color:var(--warn)">检测失败：' + esc(e) + "</b>"; })
+        .then(function () { btn.disabled = false; });
+      return;
+    }
     if (t.closest("#btnSave")) return saveConfig();
   });
 
@@ -1568,15 +1647,50 @@
 
 
   $("#btnRefresh").addEventListener("click", function () { load(); });
-  /* 1.0.35：手动强制检查全部容器更新（异步扫描，完成后靠 15s 轮询自动刷新显示）。 */
-  $("#btnCheckAll").addEventListener("click", function () {
-    var b = this;
+  /* 1.0.41：手动强制检查全部容器更新。后端同步等扫描完成才返回。
+     摘要比对走远端 manifest，秒级完成；只有仓库不可达才回退 pull。
+     1.0.41 修掉旧版竞态误报「检查失败：扫描进行中」——后端现在会等待在跑的
+     扫描完成后复用结果，不再把内部竞态当失败抛给前端。 */
+  function checkAllUpdates(b) {
+    if (!b || b.disabled) return;
     b.disabled = true; b.style.opacity = ".5";
+    var oldTitle = b.title;
+    b.title = "正在检查…";
+    state.checkingAll = true;
+    paintUpdateStatus((state.data && state.data.updateSummary) || {});
+    toast("正在检查全部容器更新…", "ok");
+    /* 1.0.42：后端同步等待期间每秒拉一次 state，进度条数字实时变化；
+       只补 updateSummary，不覆盖未保存的配置。 */
+    var pollTimer = setInterval(function () {
+      if (document.hidden) return;
+      api("/api/state").then(function (d) {
+        if (!d || d.code === "NEED_AUTH") { onNeedAuth(); return; }
+        if (d.updateSummary && state.data) state.data.updateSummary = d.updateSummary;
+        renderSummary();
+        paintUpdateStatus(d.updateSummary || {});
+      }).catch(function () {});
+    }, 1000);
     api("/api/updates/refresh", { method: "POST" })
-      .then(function (r) { toast(r && r.ok ? "已在后台检查全部容器更新，稍后显示结果" : "触发失败", r && r.ok ? "ok" : "err"); })
+      .then(function (r) {
+        if (r && r.ok) {
+          var n = r.available || 0;
+          var mode = ({ "digest-proxy": "（摘要比对·代理）", "digest-direct": "（摘要比对·直连）",
+                        "pull": "（pull 复核）" })[r.netMode] || "";
+          toast(n > 0 ? ("检查完成" + mode + "：发现 " + n + " 个可更新") : ("检查完成" + mode + "：全部已是最新"), "ok");
+        } else {
+          toast("检查失败：" + ((r && r.message) || "未知错误"), "err");
+        }
+        return load(true);   // 立即用后端最新状态刷新顶栏徽标与横幅
+      })
       .catch(function (e) { toast("请求失败：" + e, "err"); })
-      .then(function () { b.disabled = false; b.style.opacity = ""; });
-  });
+      .then(function () {
+        clearInterval(pollTimer);
+        state.checkingAll = false;
+        b.disabled = false; b.style.opacity = ""; b.title = oldTitle;
+        paintUpdateStatus((state.data && state.data.updateSummary) || {});
+      });
+  }
+  $("#btnCheckAll").addEventListener("click", function () { checkAllUpdates(this); });
   $("#btnSettings").addEventListener("click", function () { openDrawer(); });
   $("#btnCloseDrawer").addEventListener("click", closeDrawer);
   $("#drawerMask").addEventListener("click", closeDrawer);

@@ -98,6 +98,7 @@ _VAR_TABLE = [
     (".stat-label", "color", "ink-2"),
     (".s-green", "background", "st-run"), (".s-indigo", "background", "accent"),
     (".s-teal", "background", "accent-2"), (".s-slate", "background", "st-stop"),
+    (".s-orange", "background", "st-pause"),
     (".stat-num", "color", "ink"),
     (".search-bar", "background", "glass-strong"), (".search-bar", "box-shadow", "card-shadow"),
     (".search-icon", "color", "ink-3"), (".search-input", "color", "ink"),

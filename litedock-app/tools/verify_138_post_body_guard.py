@@ -120,7 +120,7 @@ def main():
     src = open(SERVER, encoding='utf-8').read()
     rd = open(README, encoding='utf-8').read()
 
-    print('=== Web 1.0.32 POST 请求体限制 + health 字段收敛专项 ===\n')
+    print('=== Web 1.0.42 POST 请求体限制 + health 字段收敛专项 ===\n')
     print('--- G. 静态 ---')
     ok('G1 三档常量就位',
        'MAX_BODY_LOGIN = 8 * 1024' in src and
@@ -218,7 +218,7 @@ def main():
             ok('F1 health 恒 200', r.status == 200, r.status)
             ok('F2 仅含 ok + version', set(payload.keys()) == {'ok', 'version'}, payload)
             ok('F3 不含 socket / api', 'socket' not in payload and 'api' not in payload, payload)
-            ok('F4 version = 1.0.32', payload.get('version') == '1.0.32', payload.get('version'))
+            ok('F4 version = 1.0.42', payload.get('version') == '1.0.42', payload.get('version'))
         except Exception as e:
             ok('F health 请求', False, str(e))
     finally:

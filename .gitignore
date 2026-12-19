@@ -22,11 +22,13 @@ __pycache__/
 *.pyc
 *.pyo
 
-# ===== 发布包（请通过 GitHub Releases 下载，不进仓库） =====
+# ===== 发布包（请通过 GitHub Releases / Docker Hub 下载，不进仓库） =====
 *.apk
 releases/*.zip
 releases/*.md5
 releases/*.apk
+releases/*.tar
+.ld_pw_tmp
 
 # ===== 应用卡 / 临时副本目录（含本地绝对路径，绝不入库） =====
 *.genie

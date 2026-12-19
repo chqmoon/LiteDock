@@ -48,16 +48,16 @@
             <text class="stat-num">{{vm.running}}</text>
           </view>
           <view class="stat">
-            <text class="stat-label"><text class="stat-dot s-indigo"></text>容器总数</text>
-            <text class="stat-num">{{vm.total}}</text>
+            <text class="stat-label"><text class="stat-dot s-slate"></text>已停止</text>
+            <text class="stat-num">{{vm.stopped}}</text>
           </view>
           <view class="stat">
-            <text class="stat-label"><text class="stat-dot s-teal"></text>分组</text>
-            <text class="stat-num">{{vm.groupCount}}</text>
+            <text class="stat-label"><text class="stat-dot s-indigo"></text>镜像</text>
+            <text class="stat-num">{{vm.images}}</text>
           </view>
-          <view class="stat">
-            <text class="stat-label"><text class="stat-dot s-slate"></text>宿主机</text>
-            <text class="stat-num stat-num-sm">{{vm.hostName}}</text>
+          <view class="stat" bindtap="checkAllUpdates">
+            <text class="stat-label"><text class="stat-dot {{vm.updateAvailable > 0 ? 's-orange' : 's-slate'}}"></text>可更新</text>
+            <text class="stat-num">{{vm.updateAvailable}}</text>
           </view>
         </view>
       </view>

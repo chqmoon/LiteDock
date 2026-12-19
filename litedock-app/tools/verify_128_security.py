@@ -52,6 +52,9 @@ def start(port, password, data_dir):
     env = os.environ.copy()
     env.update({'PORT': str(port), 'ACCESS_PASSWORD': password,
                 'DATA_DIR': data_dir, 'PYTHONUNBUFFERED': '1'})
+    # 1.0.34 安全加固后空密码拒绝启动；这两个「无密码兼容」场景需显式声明隔离调试
+    if not password:
+        env['LITEDOCK_ALLOW_NOAUTH'] = '1'
     p = subprocess.Popen([PY, SERVER], env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True)
     for _ in range(60):

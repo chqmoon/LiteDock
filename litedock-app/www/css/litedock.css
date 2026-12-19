@@ -162,7 +162,7 @@ button::after { border: none; }
   border-radius: 2.4vw;
   box-shadow: var(--card-shadow, 0 0.5333vw 2.1333vw rgba(36, 50, 90, .06));
   min-width: 0;
-}.scope-index .stat-label { display: flex; align-items: center; font-size: 3.0667vw; font-weight: 600; color: var(--ink-2, #5c6580); }.scope-index .stat-dot { width: 1.6vw; height: 1.6vw; border-radius: 50%; display: inline-block; margin-right: 1.3333vw; flex: 0 0 1.6vw; }.scope-index .s-green { background: var(--st-run, #25c07a); }.scope-index .s-indigo { background: var(--accent, #7c8cff); }.scope-index .s-teal { background: var(--accent-2, #32b6a8); }.scope-index .s-slate { background: var(--st-stop, #9aa3b8); }.scope-index .stat-num {
+}.scope-index .stat-label { display: flex; align-items: center; font-size: 3.0667vw; font-weight: 600; color: var(--ink-2, #5c6580); }.scope-index .stat-dot { width: 1.6vw; height: 1.6vw; border-radius: 50%; display: inline-block; margin-right: 1.3333vw; flex: 0 0 1.6vw; }.scope-index .s-green { background: var(--st-run, #25c07a); }.scope-index .s-indigo { background: var(--accent, #7c8cff); }.scope-index .s-teal { background: var(--accent-2, #32b6a8); }.scope-index .s-slate { background: var(--st-stop, #9aa3b8); }.scope-index .s-orange { background: var(--st-pause, #f0aa3c); }.scope-index .stat-num {
   display: block;
   font-size: 5.3333vw;
   font-weight: 700;

@@ -69,7 +69,7 @@ def main():
     server_src = open(SERVER, encoding='utf-8').read()
     readme = open(README, encoding='utf-8').read()
 
-    print('=== LiteDock 1.0.35 主题模式专项 ===\n')
+    print('=== LiteDock 1.0.40 主题模式专项 ===\n')
 
     # ---------- A. 主题表完整性 ----------
     print('[场景 A] 6 套主题变量完整性')
@@ -243,9 +243,9 @@ console.log(JSON.stringify(res));
     ok('E3 save_config 白名单覆盖新键（save_config 只保留 DEFAULT_CONFIG 里的键）',
        'if k in DEFAULT_CONFIG' in server_src)
     ok('E4 index.html 引入 themes.js 且带缓存版本号',
-       'themes.js?v=1036' in index_html)
-    ok('E5 app.js / app.css 缓存版本号同步 1036',
-       'app.js?v=1036' in index_html and 'app.css?v=1036' in index_html)
+       'themes.js?v=1043' in index_html)
+    ok('E5 app.js / app.css 缓存版本号同步 1043',
+       'app.js?v=1043' in index_html and 'app.css?v=1043' in index_html)
     ok('E6 自定义模式不挂 theme-on 类（默认无主题样式生效）',
        'body.classList.add("theme-on")' in app_js and
        re.search(r'function applyThemeBodyClass\(\)\s*\{.*?classList\.remove\("theme-on"\)', app_js, re.S) is not None)
@@ -262,8 +262,8 @@ console.log(JSON.stringify(res));
        'body.theme-on .ct::before{width:4px}' in app_css)
     ok('F4 卡片直观化②：停止态降饱和 + 更低透明度',
        'body.theme-on .ct.is-stopped{opacity:.72;filter:saturate(.55)}' in app_css)
-    ok('F5 卡片直观化③：右上角状态圆点',
-       'body.theme-on .ct::after' in app_css and 'width:8px;height:8px' in app_css)
+    ok('F5 卡片直观化③：右上角状态圆点已移除（1.0.40，避免与徽标重复）',
+       'body.theme-on .ct::after{' not in app_css and '1.0.37 按用户要求移除' in app_css)
     ok('F6 卡片直观化④：资源条用主题强调色渐变',
        'body.theme-on .bar i{background:linear-gradient(90deg,var(--accent),var(--accent-2))}' in app_css)
     ok('F7 卡片直观化⑤：异常容器描边 + 异常标签',

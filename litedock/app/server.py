@@ -46,7 +46,7 @@ WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PORT = int(os.environ.get("PORT", "8000"))
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
-APP_VERSION = "1.0.35"
+APP_VERSION = "1.0.42"
 
 # 访问密码（部署时通过环境变量设定）。留空 = 不启用门禁（兼容现状）。
 # 启用后，所有 /api/* 请求必须带正确的 X-LiteDock-Token 头，否则返回 401。
@@ -368,11 +368,46 @@ _update_lock = threading.Lock()
 _update_cache = {}             # cid -> {hasUpdate, image, tag, ... checkedAt, message, mode}
 _update_ts = 0.0
 _update_busy = False
+_net_mode = "unknown"          # 1.0.39：最近一轮扫描用的探测模式 digest/pull
+# 1.0.41：扫描进度 + 最近错误，供前端显示「检测中 12/91」与失败原因，不再一片空白。
+_scan_progress = {"done": 0, "total": 0}
+_scan_last_error = ""
+_daemon_platform = None        # 缓存 {"os","architecture"}，供多架构清单选子 manifest
 
 
 def _update_snapshot():
     with _update_lock:
         return dict(_update_cache), _update_ts, _update_busy
+
+
+def _net_mode_snapshot():
+    """1.0.39：返回最近一轮扫描的探测模式（digest-proxy/digest-direct/pull）。"""
+    with _update_lock:
+        return _net_mode
+
+
+def _progress_snapshot():
+    with _update_lock:
+        return dict(_scan_progress), _scan_last_error
+
+
+def _daemon_platform_info():
+    """取 daemon 的 os/architecture（带缓存），用于多架构 manifest 选中正确子镜像。"""
+    global _daemon_platform
+    if _daemon_platform:
+        return _daemon_platform
+    plat = {"os": "linux", "architecture": "amd64"}
+    try:
+        st, info = dkr_json("GET", "/info", timeout=8)
+        if st == 200 and isinstance(info, dict):
+            if info.get("Architecture"):
+                plat["architecture"] = info["Architecture"]
+            if info.get("OSType"):
+                plat["os"] = info["OSType"]
+    except Exception:
+        pass
+    _daemon_platform = plat
+    return plat
 
 
 def update_interval_seconds():
@@ -392,61 +427,185 @@ def _registry_opener(proxy):
     return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def registry_remote_digest(image, proxy):
-    """查 registry 的 manifest digest。返回 (digest, error)。
-    支持 Docker Hub（裸名补 library/）与带 host 的私有/第三方 registry。
-    只用标准库，token 走 registry 自带的 auth 服务；不下载任何镜像层。"""
+def _registry_host(image):
+    """提取镜像所属 registry host；Docker Hub 返回 registry-1.docker.io。
+    判定口径与 registry_remote_digest 完全一致（含 "." / localhost / 数字端口）。"""
+    repo, _ = split_image(image)
+    first = repo.split("/", 1)[0]
+    looks_like_host = (first == "localhost" or "." in first or
+                       (":" in first and first.rsplit(":", 1)[1].isdigit()))
+    return first if (looks_like_host and "/" in repo) else "registry-1.docker.io"
+
+
+def registry_reachable(proxy, images=None, timeout=5.0):
+    """1.0.41 代理快探：约 5 秒判断 registry 摘要通道是否可用。
+
+    1.0.40 曾把默认超时设成 2 秒，但实网 HTTP 代理（如 3.3 秒响应）会直接被判
+    不可达 → 误降级 pull → 91 个镜像逐个拉层、分钟级卡顿。1.0.41 提到 5 秒，
+    与「检测代理连通性」按钮一致，避免同一代理"检测可用、扫描却没走"的矛盾。
+
+    1.0.40：不再写死 Docker Hub——按本轮实际镜像提取 registry host，逐个探测
+    （最多 4 个），任一可达即启用摘要模式。这样 ghcr.io / quay.io / 私有仓库
+    用户不会被 auth.docker.io 的连通性误判。不下载任何镜像层，成本极低。
+
+    返回 True=摘要模式可用；False=不可用，本轮直接走 pull 复核（daemon 加速源，
+    与升级同口径）。探测失败不致命，只是降级。
+    """
+    opener = _registry_opener(proxy)
+    hosts = []
+    for im in (images or []):
+        h = _registry_host(im)
+        if h not in hosts:
+            hosts.append(h)
+    if not hosts:
+        hosts = ["registry-1.docker.io"]
+    for host in hosts[:4]:
+        if host == "registry-1.docker.io":
+            url = ("https://auth.docker.io/token?service=registry.docker.io"
+                   "&scope=repository:library/alpine:pull")
+        else:
+            url = "https://%s/v2/" % host
+        try:
+            r = opener.open(url, timeout=timeout)
+            r.read(16)
+            return True
+        except urllib.error.HTTPError:
+            # 4xx/5xx（含 401 Unauthorized）也算"网络通"——TLS 到得了 registry
+            return True
+        except Exception:
+            continue
+    return False
+
+
+def _registry_target(image):
+    """(registry, repo_full, tag) —— 与旧 registry_remote_digest 完全同口径。"""
     repo, tag = split_image(image)
     tag = tag or "latest"
-    # 用 repo（已剥离 tag）的首段判断 registry：含 "." / "localhost" / 带数字端口
-    # 才是私有/第三方 registry；nginx:latest 的 ":" 属 tag，split_image 已剥掉，不会误判。
     first = repo.split("/", 1)[0]
     looks_like_host = (first == "localhost" or "." in first or
                        (":" in first and first.rsplit(":", 1)[1].isdigit()))
     if looks_like_host and "/" in repo:
-        registry = first
-        repo_full = repo.split("/", 1)[1]
-        is_dockerhub = False
-    else:
-        registry = "registry-1.docker.io"
-        repo_full = ("library/" + repo) if "/" not in repo else repo
-        is_dockerhub = True
+        return first, repo.split("/", 1)[1], tag
+    return "registry-1.docker.io", ("library/" + repo if "/" not in repo else repo), tag
+
+
+# 1.0.41：Docker Hub token 整轮共享。旧版每个镜像都单独换一次 token，91 个镜像
+# 就是 91 次 auth.docker.io 握手（代理下每次 3 秒+），这是"摘要模式仍很慢"的主因。
+# 这里一次性用多个 scope 换一个 token，整轮复用，把握手从 N 次降到 1 次。
+_HUB_TOKEN = {"ts": 0.0, "proxy": None, "token": ""}
+
+
+def _hub_token(proxy, scopes):
+    """批量取 Docker Hub token（所有 repo 一次换一个），带 5 分钟缓存。"""
+    now = time.time()
+    if (_HUB_TOKEN["token"] and _HUB_TOKEN["proxy"] == proxy and
+            now - _HUB_TOKEN["ts"] < 300 and set(scopes) <= set(_HUB_TOKEN.get("scopes", []))):
+        return _HUB_TOKEN["token"]
     opener = _registry_opener(proxy)
+    qs = "&".join("scope=" + urllib.parse.quote("repository:%s:pull" % s, safe="")
+                  for s in sorted(set(scopes))[:200])
+    url = "https://auth.docker.io/token?service=registry.docker.io&" + qs
+    tok = ""
     try:
-        if is_dockerhub:
+        tok = json.loads(opener.open(url, timeout=10).read().decode("utf-8")).get("token", "")
+    except Exception:
+        pass
+    if tok:
+        _HUB_TOKEN.update({"ts": now, "proxy": proxy, "token": tok, "scopes": list(set(scopes))})
+    return tok
+
+
+def _registry_auth(registry, repo_full, proxy, hub_token=""):
+    """返回 (opener, auth_headers)。hub_token 为整轮共享的 Docker Hub token。"""
+    opener = _registry_opener(proxy)
+    if registry == "registry-1.docker.io":
+        tok = hub_token
+        if not tok:
             scope = "repository:%s:pull" % repo_full
-            token_url = ("https://auth.docker.io/token?service=registry.docker.io&scope=%s"
-                         % urllib.parse.quote(scope, safe=""))
-            tok = json.loads(opener.open(token_url, timeout=12).read().decode("utf-8")).get("token", "")
-            if not tok:
-                return "", "no token"
-            auth = {"Authorization": "Bearer " + tok}
-        else:
-            # 通用 registry：先探 /v2/ 拿 Bearer challenge
-            auth = {}
+            url = ("https://auth.docker.io/token?service=registry.docker.io&scope=%s"
+                   % urllib.parse.quote(scope, safe=""))
             try:
-                opener.open("https://%s/v2/" % registry, timeout=12)
-            except urllib.error.HTTPError as he:
-                if he.code == 401:
-                    chal = he.headers.get("WWW-Authenticate", "")
-                    m = re.search(r'realm="([^"]+)".*service="([^"]+)"', chal)
-                    if m:
-                        realm, service = m.group(1), m.group(2)
-                        scope = "repository:%s:pull" % repo_full
-                        tu = "%s?service=%s&scope=%s" % (realm, urllib.parse.quote(service),
-                                                          urllib.parse.quote(scope, safe=""))
-                        tk = json.loads(opener.open(tu, timeout=12).read().decode()).get("token", "")
-                        if tk:
-                            auth = {"Authorization": "Bearer " + tk}
+                tok = json.loads(opener.open(url, timeout=8).read().decode("utf-8")).get("token", "")
             except Exception:
-                pass
-        accept = ("application/vnd.oci.image.index.v1+json, "
-                  "application/vnd.docker.distribution.manifest.list.v2+json, "
-                  "application/vnd.docker.distribution.manifest.v2+json")
+                tok = ""
+        return opener, ({"Authorization": "Bearer " + tok} if tok else {})
+    auth = {}
+    try:
+        opener.open("https://%s/v2/" % registry, timeout=8)
+    except urllib.error.HTTPError as he:
+        if he.code == 401:
+            chal = he.headers.get("WWW-Authenticate", "")
+            m = re.search(r'realm="([^"]+)".*service="([^"]+)"', chal)
+            if m:
+                realm, service = m.group(1), m.group(2)
+                scope = "repository:%s:pull" % repo_full
+                tu = "%s?service=%s&scope=%s" % (realm, urllib.parse.quote(service),
+                                                 urllib.parse.quote(scope, safe=""))
+                try:
+                    tk = json.loads(opener.open(tu, timeout=8).read().decode()).get("token", "")
+                    if tk:
+                        auth = {"Authorization": "Bearer " + tk}
+                except Exception:
+                    pass
+    except Exception:
+        pass
+    return opener, auth
+
+
+_ACCEPT_MANIFEST = ("application/vnd.oci.image.index.v1+json, "
+                    "application/vnd.docker.distribution.manifest.list.v2+json, "
+                    "application/vnd.oci.image.manifest.v1+json, "
+                    "application/vnd.docker.distribution.manifest.v2+json")
+
+
+def registry_remote_digest(image, proxy, hub_token=""):
+    """查 registry 的 manifest digest（HEAD）。返回 (digest, error)。"""
+    registry, repo_full, tag = _registry_target(image)
+    opener, auth = _registry_auth(registry, repo_full, proxy, hub_token)
+    try:
         req = urllib.request.Request("https://%s/v2/%s/manifests/%s" % (registry, repo_full, tag),
-                                     method="HEAD", headers={**auth, "Accept": accept})
-        r = opener.open(req, timeout=12)
+                                     method="HEAD", headers={**auth, "Accept": _ACCEPT_MANIFEST})
+        r = opener.open(req, timeout=10)
         return r.headers.get("Docker-Content-Digest", ""), ""
+    except urllib.error.HTTPError as e:
+        return "", "HTTP %d" % e.code
+    except Exception as e:
+        return "", str(e)[:120]
+
+
+def registry_remote_content_id(image, proxy, hub_token="", platform=None):
+    """1.0.41 秒级核心：读远端 manifest 的 config.digest（== 镜像内容 ID / 本地 Image ID）。
+
+    只下载 manifest（KB 级），不拉任何镜像层 —— 因此即使 91 个镜像也能秒级完成。
+    多架构清单按本机 os/architecture 选中对应子 manifest；取不到平台信息时回退 linux/amd64。
+    返回 ("sha256:<config digest>", error)；任何失败返回空，由调用方回退 pull 复核。
+    """
+    registry, repo_full, tag = _registry_target(image)
+    opener, auth = _registry_auth(registry, repo_full, proxy, hub_token)
+
+    def _get(ref):
+        req = urllib.request.Request("https://%s/v2/%s/manifests/%s" % (registry, repo_full, ref),
+                                     method="GET", headers={**auth, "Accept": _ACCEPT_MANIFEST})
+        with opener.open(req, timeout=10) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    try:
+        man = _get(tag)
+        if isinstance(man, dict) and isinstance(man.get("manifests"), list):
+            plat = platform or {"os": "linux", "architecture": "amd64"}
+            chosen = next((e for e in man["manifests"]
+                           if (e.get("platform") or {}).get("os") == plat.get("os")
+                           and (e.get("platform") or {}).get("architecture") == plat.get("architecture")), None)
+            if not chosen:
+                chosen = next((e for e in man["manifests"]
+                               if (e.get("platform") or {}).get("os") == "linux"), None)
+            if not chosen:
+                return "", "no platform manifest"
+            man = _get(chosen.get("digest", ""))
+        cfg = ((man or {}).get("config") or {}).get("digest", "")
+        if not cfg:
+            return "", "no config digest"
+        return cfg if str(cfg).startswith("sha256:") else ("sha256:" + cfg), ""
     except urllib.error.HTTPError as e:
         return "", "HTTP %d" % e.code
     except Exception as e:
@@ -476,60 +635,111 @@ def local_image_digest(image):
     return ""
 
 
-def probe_image_once(image, proxy):
-    """探测单个镜像。优先 registry 摘要模式，失败降级 pull 比对。
-    返回 result dict（恒成功，失败体现在字段里）。"""
+def probe_image_once(image, proxy, use_digest=True, hub_token="", platform=None):
+    """探测单个镜像的「远端最新内容镜像 ID」，供按容器统一判定（治本 1.0.36）。
+
+    1.0.41 秒级治本：摘要模式下直接读远端 manifest 的 config.digest —— 它就是
+    镜像内容 ID（== pull 后本地镜像 ID）。拿到即可与容器绑定 ID 比对，**完全不
+    下载镜像层**，91 个镜像也能秒级出结果；token 整轮共享，握手从 N 次降到 1 次。
+    只有远端 manifest 读不到（私有仓库鉴权失败/老 registry）才回退 pull 复核。
+
+    返回 dict（恒成功，失败体现在字段里）；hasUpdate 判定权交给 scan_all_updates。
+    """
     repo, tag = split_image(image)
     tag = tag or "latest"
-    # 模式①：registry 摘要（配了代理，或尝试直连）
-    remote_dg, err = registry_remote_digest(image, proxy)
-    if remote_dg:
-        local_dg = local_image_digest(image)
-        if local_dg:
-            has = local_dg != remote_dg
+    remote_dg, local_dg, cid = "", "", ""
+
+    if use_digest:
+        # ① 秒级主路径：远端内容 ID（不拉层）
+        cid, cid_err = registry_remote_content_id(image, proxy, hub_token, platform)
+        if cid:
+            # latestId 直接用远端内容 ID —— 与容器绑定 ID（本地镜像 ID）同口径，
+            # 且天然满足「本地已 pull 新镜像但容器没重建」也能判出 hasUpdate。
             return {
-                "hasUpdate": has, "image": image, "tag": tag,
-                "oldId": local_dg[:19], "newId": remote_dg[:19],
-                "online": True, "mode": "digest", "pullError": "",
-                "checkedAt": time.time(),
-                "message": "发现新镜像" if has else "已是最新版本",
+                "latestId": cid, "image": image, "tag": tag,
+                "oldId": (cid or "")[:19], "newId": (cid or "")[:19],
+                "online": True, "mode": "digest", "pullError": "", "remoteDg": "",
+                "localDg": "", "remoteCid": cid,
+                "checkedAt": time.time(), "message": "远端内容 ID 比对（免拉取）",
             }
-        # 有远端摘要但本地无 RepoDigests（如本地是 <none>）：退回 pull 模式确认
-    # 模式②：pull 比对降级（daemon 加速源，离线可用）
+        # ② 内容 ID 读不到时的兜底：manifest 摘要预筛
+        remote_dg, _ = registry_remote_digest(image, proxy, hub_token)
+        local_dg = local_image_digest(image)
+        # 1.0.41：registry 头返回 "sha256:xxx"，local_image_digest 返回裸 "xxx"，
+        # 旧版直接比字符串恒不相等 → 兜底路径形同虚设、永远落去 pull。这里统一去前缀再比。
+        def _bare(d):
+            return d.split(":", 1)[1] if d and ":" in d and d.split(":", 1)[0] in ("sha256", "sha512") else (d or "")
+        if remote_dg and local_dg and _bare(remote_dg) == _bare(local_dg):
+            lid = local_image_id(image)
+            return {
+                "latestId": lid, "image": image, "tag": tag,
+                "oldId": (lid or "")[:19], "newId": (lid or "")[:19],
+                "online": True, "mode": "digest", "pullError": "", "remoteDg": remote_dg,
+                "localDg": local_dg, "checkedAt": time.time(), "message": "摘要一致，免拉取",
+            }
+
+    # ③ 兜底：pull 复核（与升级同口径，daemon 加速源离线也能用）
     old_id = local_image_id(image)
     online, pull_err = pull_if_possible(image)
     new_id = local_image_id(image)
-    has = bool(new_id and old_id and new_id != old_id)
-    if has:
-        msg = "发现新镜像，可点「升级」重建"
-    elif online or remote_dg:
-        msg = "已是最新版本"
-    else:
-        msg = "镜像仓库不可达，本地也无新版本"
     return {
-        "hasUpdate": has, "image": image, "tag": tag,
+        "latestId": (new_id or old_id), "image": image, "tag": tag,
         "oldId": (old_id or "")[:19], "newId": (new_id or "")[:19],
-        "online": bool(online or remote_dg), "mode": "pull",
-        "pullError": pull_err, "checkedAt": time.time(), "message": msg,
+        "online": bool(online or remote_dg), "mode": "pull", "pullError": pull_err,
+        "remoteDg": remote_dg, "localDg": local_dg,
+        "checkedAt": time.time(), "message": "已复核远端镜像内容",
     }
 
 
+def _bound_image_id(cid, list_id):
+    """取容器实际绑定的镜像 ID（升级判定的「旧 ID」）。
+
+    优先用 list 接口的 ImageID（仅 Docker API >= v1.41 返回）；老 daemon 经
+    negotiate_api() 协商到低版本 API 时该字段缺失，此时 fallback 到 inspect
+    的 Image 字段——所有 API 版本都有，且与 upgrade()/check_update() 完全同口径。
+
+    极空间等老 NAS 曾因 list 无 ImageID → bound="" → hasUpdate 恒 False，
+    出现「手动升级能升级、后台却一直显示 0 个可更新」的矛盾。
+    """
+    if list_id:
+        return list_id
+    try:
+        st, ins = dkr_json("GET", "/containers/%s/json" % urllib.parse.quote(cid, safe=""), timeout=10)
+        if st == 200 and isinstance(ins, dict):
+            return (ins.get("Image") or "").strip()
+    except Exception:
+        pass
+    return ""
+
+
 def scan_all_updates(force=False):
-    """后台扫描全部容器镜像更新状态。镜像去重+并发。返回 (uniq数, 容器数, err)。"""
-    global _update_ts, _update_busy
+    """后台扫描全部容器镜像更新状态。镜像去重+并发。返回 (uniq数, 容器数, err)。
+
+    治本：每个容器用「自身绑定镜像 ID vs 该镜像 probe 出的 latestId」判定
+    hasUpdate，口径与 upgrade/check_update 一致；镜像级只探测一次 latestId。
+
+    1.0.41 提速：摘要模式下读远端 manifest 的 config.digest（内容 ID）直接与
+    绑定 ID 比，**不下载镜像层**；Docker Hub token 整轮共享（N 次握手→1 次）；
+    默认并发提到 16。全轮从"分钟级"压到"秒级"。
+    """
+    global _update_ts, _update_busy, _net_mode, _scan_progress, _scan_last_error
     with _update_lock:
         if _update_busy:
             return 0, 0, "扫描进行中"
         if not force and _update_ts and time.time() - _update_ts < update_interval_seconds():
             return 0, 0, "缓存未过期"
         _update_busy = True
+        _scan_progress = {"done": 0, "total": 0}
+        _scan_last_error = ""
     try:
         cfg = load_config()
         proxy = (cfg.get("registryProxy") or "").strip()
         st, ins_list = dkr_json("GET", "/containers/json?all=1", timeout=15)
         if st != 200 or not isinstance(ins_list, list):
             return 0, 0, "Docker API 不可用"
-        pairs = []
+        # 容器摘要接口里 Image 字段已还原为可读 repo:tag；容器实际绑定的镜像 ID
+        # 取 ImageID（Docker v1.41 list 接口提供），作为「旧 ID」参与比对。
+        pairs = []   # (cid, img, bound_id)
         for c in ins_list:
             name = ((c.get("Names") or [""])[0] or "").lstrip("/")
             if backup_base(name):
@@ -538,26 +748,76 @@ def scan_all_updates(force=False):
             if img and is_self(c.get("Id", ""), name):
                 continue
             if img:
-                pairs.append((c.get("Id", ""), img))
-        uniq = sorted(set(img for _, img in pairs))
+                bound = c.get("ImageID") or ""
+                pairs.append((c.get("Id", ""), img, bound))
+        # 1.0.38：老 daemon（极空间等）list 接口无 ImageID → 并发 inspect 补取绑定 ID，
+        # 与 upgrade() 同口径。不补的话 bound="" 会让所有容器 hasUpdate 恒 False。
+        missing = [p for p in pairs if not p[2]]
+        if missing:
+            with ThreadPoolExecutor(max_workers=min(16, len(missing))) as ex:
+                fixed = list(ex.map(lambda p: _bound_image_id(p[0], p[2]), missing))
+            fixmap = {p[0]: b for p, b in zip(missing, fixed) if b}
+            if fixmap:
+                pairs = [(cid, img, b or fixmap.get(cid, "")) for cid, img, b in pairs]
+        uniq = sorted(set(img for _, img, _ in pairs))
+        # 1.0.40：拿到实际镜像列表后再快探（默认 5s），按真实 registry 决定整轮模式——
+        # 代理开着走秒级摘要，关着/不可达就跳过摘要探测、直接 pull，用户无需改配置。
+        use_digest = registry_reachable(proxy, uniq)
+        with _update_lock:
+            _net_mode = ("digest-proxy" if use_digest and proxy else
+                         "digest-direct" if use_digest else "pull")
+        # 1.0.41：整轮只换一次 Docker Hub token；多架构按本机架构选子 manifest。
+        hub_token = ""
+        if use_digest:
+            hub_scopes = [_registry_target(im)[1] for im in uniq
+                          if _registry_target(im)[0] == "registry-1.docker.io"]
+            if hub_scopes:
+                hub_token = _hub_token(proxy, hub_scopes)
+        platform = _daemon_platform_info() if use_digest else None
         results = {}
         if uniq:
-            with ThreadPoolExecutor(max_workers=min(8, len(uniq))) as ex:
-                for img, res in zip(uniq, ex.map(lambda x: probe_image_once(x, proxy), uniq)):
+            with _update_lock:
+                _scan_progress = {"done": 0, "total": len(uniq)}
+            workers = min(16, len(uniq))   # 1.0.41：镜像探测并发 8→16
+            n_done = [0]
+
+            def _probe(im):
+                r = probe_image_once(im, proxy, use_digest, hub_token, platform)
+                n_done[0] += 1
+                with _update_lock:
+                    _scan_progress["done"] = n_done[0]
+                return r
+
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                for img, res in zip(uniq, ex.map(_probe, uniq)):
                     results[img] = res
         fresh = {}
         now = time.time()
         with _update_lock:
-            for cid, img in pairs:
+            for cid, img, bound in pairs:
                 base = results.get(img)
-                if base:
-                    fresh[cid] = dict(base, checkedAt=now)
+                if not base:
+                    continue
+                latest = base.get("latestId") or ""
+                # 与 upgrade 完全同口径：容器绑定 ID != 远端最新 ID → 有更新
+                has = bool(bound and latest and bound != latest)
+                entry = dict(base)
+                entry["hasUpdate"] = has
+                entry["oldId"] = bound[:19]
+                entry["newId"] = latest[:19]
+                entry["message"] = "发现新镜像" if has else "已是最新版本"
+                entry["checkedAt"] = now
+                fresh[cid] = entry
             _update_cache.clear()
             _update_cache.update(fresh)
             _update_ts = now
+            _scan_progress = {"done": len(uniq), "total": len(uniq)}
         return len(uniq), len(pairs), ""
     except Exception as e:
-        return 0, 0, str(e)[:160]
+        err = str(e)[:160]
+        with _update_lock:
+            _scan_last_error = err
+        return 0, 0, err
     finally:
         with _update_lock:
             _update_busy = False
@@ -1122,6 +1382,14 @@ def upgrade(cid):
     if not new_id:
         return {"ok": False, "error": "本地找不到镜像 " + image}
     if old_id and new_id == old_id:
+        # 治本配套：以升级同口径确认「已是最新」后，同步清掉该容器缓存的「新镜像」
+        # 徽标，避免面板上徽标与下方 toast 同时出现、自相矛盾。
+        with _update_lock:
+            stale = _update_cache.get(cid)
+            if stale:
+                stale["hasUpdate"] = False
+                stale["checkedAt"] = time.time()
+                stale["message"] = "已是最新版本"
         return {
             "ok": True, "changed": False,
             "message": ("镜像已是最新，无需重建" if online else
@@ -1200,6 +1468,8 @@ def upgrade(cid):
             pass
         return rollback("新容器启动失败 HTTP %d" % s4)
 
+    # 治本配套：新容器已换镜像 ID，异步强制重扫一次，让全局横幅/徽标及时归位
+    threading.Thread(target=scan_all_updates, args=(True,), daemon=True).start()
     return {
         "ok": True, "changed": True,
         "message": "升级完成，旧容器已保留为 %s（停止状态）" % backup_name,
@@ -1387,7 +1657,8 @@ class Handler(BaseHTTPRequestHandler):
                 info = get_info()
                 containers = build_containers()
                 cfg = load_config()
-                _, upd_ts, _ = _update_snapshot()
+                _, upd_ts, upd_busy = _update_snapshot()
+                prog, last_err = _progress_snapshot()
                 available = sum(1 for c in containers
                                 if (c.get("update") or {}).get("hasUpdate"))
                 return self._json({"ok": True, "appVersion": APP_VERSION,
@@ -1395,7 +1666,11 @@ class Handler(BaseHTTPRequestHandler):
                                    "config": cfg, "assets": list_assets(),
                                    "updateSummary": {"available": available,
                                                      "checkedAt": upd_ts,
-                                                     "enabled": bool(cfg.get("updateCheckEnabled", True))}})
+                                                     "enabled": bool(cfg.get("updateCheckEnabled", True)),
+                                                     "netMode": _net_mode_snapshot(),
+                                                     "scanning": bool(upd_busy),
+                                                     "progress": prog,
+                                                     "lastError": last_err}})
 
             if p == "/api/info":
                 return self._json(get_info())
@@ -1532,10 +1807,56 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"ok": False, "error": "HTTP %d %s" %
                                    (st, body.decode("utf-8", "replace")[:200])}, 500)
 
-            # 1.0.35：手动"全部检查"——强制后台扫描一次（异步触发，立即返回）
+            # 1.0.41：手动"全部检查"——同步等本轮扫描真正完成再返回明确结果。
+            # 修复旧版竞态：旧代码等 busy 清零后直接 scan_all_updates(force=True)，
+            # 但后台守护线程可能在两者之间又抢到锁 → 返回「扫描进行中」→ 前端误报
+            # 「检查失败：扫描进行中」（用户截图里的报错）。新版改成 while 重试：
+            # 遇到「扫描进行中」就继续等，直到真正拿到一轮结果或超时，绝不把内部
+            # 竞态暴露成失败。摘要模式秒级完成，正常 1~3 秒内返回。
             if p == "/api/updates/refresh":
-                threading.Thread(target=scan_all_updates, args=(True,), daemon=True).start()
-                return self._json({"ok": True, "message": "已开始检查全部容器更新"})
+                deadline = time.time() + 90
+                err = ""
+                while time.time() < deadline:
+                    _, _, busy = _update_snapshot()
+                    if busy:
+                        time.sleep(0.2)
+                        continue
+                    _, _, err = scan_all_updates(force=True)
+                    if err == "扫描进行中":
+                        # 后台线程抢先了：等它跑完，用它的结果，不再另起一轮
+                        time.sleep(0.2)
+                        continue
+                    break
+                snap, ts, _ = _update_snapshot()
+                available = sum(1 for u in snap.values() if u.get("hasUpdate"))
+                ok = bool(ts) and not err
+                return self._json({"ok": ok, "available": available,
+                                   "checkedAt": ts, "netMode": _net_mode_snapshot(),
+                                   "message": ("检查完成" if ok else (err or "检查超时，请稍候重试"))})
+
+            # 1.0.40：代理连通性测试——用请求体里传来的当前值实测，不写入配置。
+            # 前端「检测」按钮调用；地址填错当场可见，无需先保存。
+            if p == "/api/proxy/test":
+                try:
+                    d = json.loads(raw.decode("utf-8")) if raw else {}
+                except Exception:
+                    d = {}
+                test_proxy = str((d or {}).get("proxy") or "").strip()
+                images = (d or {}).get("images") or []
+                if not isinstance(images, list):
+                    images = []
+                t0 = time.time()
+                reachable = registry_reachable(test_proxy, images, timeout=5.0)
+                elapsed = time.time() - t0
+                if not test_proxy:
+                    msg = ("直连可达，无需代理" if reachable else
+                           "直连不通，建议填代理地址或依赖本地 pull 复核")
+                else:
+                    msg = ("代理可用（%.1f 秒响应）" % elapsed if reachable else
+                           "代理不可用或超时，检测时会自动改用本地 pull")
+                return self._json({"ok": True, "reachable": reachable,
+                                   "elapsed": round(elapsed, 2), "proxy": test_proxy,
+                                   "message": msg})
 
             m = re.match(r"^/api/container/([^/]+)/check$", p)
             if m:
