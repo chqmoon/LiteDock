@@ -184,7 +184,7 @@ async function main() {
 
     // ⑤ 版本号
     const ver = await evalJs(`(function(){return (window.LD&&LD.APP_VERSION)||'';})()`);
-    ok('⑤ APP 版本 1.0.36', ver === '1.0.36', ver);
+    ok('⑤ APP 版本 1.0.37', ver === '1.0.37', ver);
 
     console.log('\n========================================');
     console.log('PASS=' + PASS + '  FAIL=' + FAIL);

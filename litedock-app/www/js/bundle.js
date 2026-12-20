@@ -1625,10 +1625,14 @@ Page({
           confirmText: '知道了'
         });
       } else {
-        this.setData({ updateText: '检查超时或失败，服务端可能仍在执行，稍后可重试。' });
+        /* 1.0.37：后端加了 per-container 检查锁，并发重复点击会返回 {ok:false, code:BUSY}。
+           这里给精准标题，别再笼统报「检查更新失败」吓用户。 */
+        const busy = d.code === 'BUSY';
+        const fallback = '检查超时或失败，服务端可能仍在执行，稍后可重试。';
+        this.setData({ updateText: busy ? (d.error || '该容器正在检查更新中，请勿重复点击') : fallback });
         wx.showModal({
-          title: '检查更新失败',
-          content: String((r.data && r.data.error) || r.error || '检查超时或失败，服务端可能仍在执行，稍后可重试。'),
+          title: busy ? '正在检查中' : '检查更新失败',
+          content: String(d.error || r.error || fallback),
           showCancel: false,
           confirmText: '知道了'
         });
@@ -1658,8 +1662,10 @@ Page({
         api.upgrade(this.data.id).then((r) => {
           wx.hideLoading();
           const d = r.data || {};
+          /* 1.0.37：后端升级锁并发时返回 BUSY，别误报「升级未完成」 */
+          const busy = !d.ok && d.code === 'BUSY';
           const msg = d.ok ? (d.changed === false ? '已是最新，无需重建' : '升级完成，请下拉刷新面板') : ((d.error || r.error || '未知错误'));
-          wx.showModal({ title: d.ok ? '升级结果' : '升级未完成', content: String(msg), showCancel: false });
+          wx.showModal({ title: d.ok ? '升级结果' : (busy ? '正在升级中' : '升级未完成'), content: String(msg), showCancel: false });
           this.reload();
         });
       }

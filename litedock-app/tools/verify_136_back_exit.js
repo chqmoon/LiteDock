@@ -1,4 +1,4 @@
-/* APP 1.0.36 返回体验专项验证
+/* APP 1.0.37 返回体验专项验证
    ① 静态：根守卫 / 双击退出 / 原生退出通道 / 守卫复位重压 / onShow 错帧
    ② 逻辑回放：3 秒窗口与超时重置判定
    ③ 浏览器 CDP【真机等价环境】：
@@ -25,12 +25,12 @@ function ok(name, cond, extra) {
 }
 function read(p) { return fs.readFileSync(p, 'utf8'); }
 
-console.log('=== APP 1.0.36 返回跟手 + 双击退出（真机通道）专项 ===\n');
+console.log('=== APP 1.0.37 返回跟手 + 双击退出（真机通道）专项 ===\n');
 const shim = read(path.join(WWW, 'js', 'wx-shim.js'));
 
 /* ---------- ① 静态机制 ---------- */
 console.log('--- ① 静态机制 ---');
-ok('① 版本 1.0.36', /LD\.APP_VERSION = '1\.0\.36'/.test(shim));
+ok('① 版本 1.0.37', /LD\.APP_VERSION = '1\.0\.37'/.test(shim));
 ok('① 首页根守卫函数 + 启动调用',
   /function ensureRootGuard\(\)/.test(shim) && /ldRootGuard/.test(shim) &&
   /show\('index', \{\}, false\);\s*\n\s*ensureRootGuard\(\)/.test(shim));

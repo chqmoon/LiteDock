@@ -8,7 +8,7 @@ const path = require('path');
 const os = require('os');
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const URL = 'http://192.168.31.6:23000/';
+const URL = process.env.LD_WEB_URL || 'http://192.168.1.10:23000/';
 const PORT = 9342;
 let PW = process.env.LD_PW || '';
 if (!PW) {

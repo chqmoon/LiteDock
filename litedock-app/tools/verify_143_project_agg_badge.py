@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""1.0.43 专项：Compose 项目折叠卡聚合更新徽标（Web / APP / 小程序三端）。
+"""1.0.44 专项：Compose 项目折叠卡聚合更新徽标（Web / APP / 小程序三端）。
 
 背景：单容器卡有「↻ 新镜像」徽标，但项目一旦合并（collapseProjects）就没有
 汇总标记，必须展开才知道有更新；顶栏「可更新 N」也定位不到折叠项目里的容器。
@@ -23,12 +23,12 @@ def ok(name, cond, extra=""):
 def rd(p):
     with open(p, encoding="utf-8") as f: return f.read()
 
-print("=== 1.0.43 项目折叠卡聚合更新徽标专项 ===\n")
+print("=== 1.0.44 项目折叠卡聚合更新徽标专项 ===\n")
 
 # --- A. Web 端 app.js ---
 js = rd(os.path.join(WEB, "app.js"))
 print("--- A. Web app.js ---")
-ok("A1 版本 1.0.43", 'APP_VERSION = "1.0.43"' in rd(os.path.join(ROOT, "litedock", "app", "server.py")))
+ok("A1 版本 1.0.44", 'APP_VERSION = "1.0.44"' in rd(os.path.join(ROOT, "litedock", "app", "server.py")))
 ok("A2 projectCardHTML 聚合 updCount", "var updCount = list.filter" in js and "state.updates[c.name] === true" in js)
 ok("A3 折叠卡渲染聚合徽标", "upd-flag upd-agg" in js and "data-goupdate=" in js)
 ok("A4 徽标文案「N 个可更新」", "个可更新" in js and "此项目内 " in js)
@@ -60,15 +60,15 @@ print("--- C. APP www ---")
 ok("C1 bundle 由源重生成含 updCount", "updCount" in bundle and bundle.count("updCount") >= 4)
 ok("C2 templates 项目卡渲染聚合徽标", "card.hasUpd" in tpl and "upd-agg" in tpl and "个可更新" in tpl)
 ok("C3 徽标走 toggleProject 事件", "data-ev=\"toggleProject\"" in tpl and "upd-agg" in tpl)
-ok("C4 APP 版本 1.0.36", "LD.APP_VERSION = '1.0.36'" in shim)
-ok("C5 build_apk 输出 1.0.36", "LiteDock-App-1.0.36.apk" in rd(os.path.join(ROOT, "litedock-app", "tools", "build_apk.py")))
+ok("C4 APP 版本 1.0.37", "LD.APP_VERSION = '1.0.37'" in shim)
+ok("C5 build_apk 输出 1.0.37", "LiteDock-App-1.0.37.apk" in rd(os.path.join(ROOT, "litedock-app", "tools", "build_apk.py")))
 
 # --- D. 资源版本 & 构建产物 ---
 idx = rd(os.path.join(ROOT, "litedock", "app", "web", "index.html"))
 print("--- D. 版本与资源 ---")
-ok("D1 资源 ?v=1044", idx.count("?v=1044") == 3 and "?v=1043" not in idx)
-apk = os.path.join(ROOT, "releases", "LiteDock-App-1.0.36.apk")
-ok("D2 APK 1.0.36 已构建", os.path.exists(apk) and os.path.getsize(apk) > 4_000_000)
+ok("D1 资源 ?v=1048", idx.count("?v=1048") == 3 and "?v=1047" not in idx)
+apk = os.path.join(ROOT, "releases", "LiteDock-App-1.0.37.apk")
+ok("D2 APK 1.0.37 已构建", os.path.exists(apk) and os.path.getsize(apk) > 4_000_000)
 
 print("\n=== 结果：%d PASS / %d FAIL ===" % (P, F))
 sys.exit(1 if F else 0)

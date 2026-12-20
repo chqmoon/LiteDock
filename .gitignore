@@ -2,6 +2,14 @@
 .nas_env
 qnap_ssh.py
 deploy_web_*.py
+deploy_*_testfix.py
+config_daemon_proxy.py
+restart_dockerd*.py
+verify_144_*_cdp.js
+verify_check_lock.py
+verify_daemon_pull.py
+verify_lucky_check.py
+verify_selfmsg_api.py
 litedock/ContainerStation.yml
 litedock/ContainerStation-免构建版.yml
 

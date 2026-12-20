@@ -46,7 +46,7 @@ WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 PORT = int(os.environ.get("PORT", "8000"))
 CONFIG_FILE = os.path.join(DATA_DIR, "config.json")
 UPLOAD_DIR = os.path.join(DATA_DIR, "uploads")
-APP_VERSION = "1.0.43"
+APP_VERSION = "1.0.44"
 
 # 访问密码（部署时通过环境变量设定）。留空 = 不启用门禁（兼容现状）。
 # 启用后，所有 /api/* 请求必须带正确的 X-LiteDock-Token 头，否则返回 401。
@@ -373,6 +373,18 @@ _net_mode = "unknown"          # 1.0.39：最近一轮扫描用的探测模式 d
 _scan_progress = {"done": 0, "total": 0}
 _scan_last_error = ""
 _daemon_platform = None        # 缓存 {"os","architecture"}，供多架构清单选子 manifest
+# 1.0.44：升级操作状态表——upgrade 是同步阻塞几十秒的操作（pull+停+重建），
+# 无锁时重复点击会并发触发多次重建而互相踩踏（「要点好几次才成功」）。
+# 用 per-container 锁串行化，并把「进行中」状态暴露给前端，让按钮保持禁用。
+_upgrade_lock = threading.Lock()
+_upgrading = {}                 # cid -> {"name":..., "startedAt":..., "phase":...}
+_upgrade_locks = {}             # cid -> threading.Lock()，per-container 串行锁
+# 1.0.44：检查更新同样可能阻塞几十秒（摘要探测 / pull 回退），无锁时用户连点
+# 会并发探测同一镜像、重复 pull、缓存互相覆盖。与升级同款 per-container 锁，
+# 重复点击返回 BUSY，并把「检查中」暴露给前端锁住按钮。
+_check_lock = threading.Lock()
+_checking = {}                  # cid -> {"name":..., "startedAt":..., "phase":...}
+_check_locks = {}               # cid -> threading.Lock()
 
 
 def _update_snapshot():
@@ -392,18 +404,33 @@ def _progress_snapshot():
 
 
 def _daemon_platform_info():
-    """取 daemon 的 os/architecture（带缓存），用于多架构 manifest 选中正确子镜像。"""
+    """取 daemon 的 os/architecture（带缓存），用于多架构 manifest 选中正确子镜像。
+
+    1.0.44 治本：部分 NAS（极空间 QNAP）的 docker info 返回 Architecture='x86_64'，
+    而 OCI manifest 里的架构名是 'amd64'。旧实现把 'x86_64' 直接拿去匹配必然
+    失败，fallback 又取 manifest list 首位（常是 linux/386）→ 探测拿到 386 的
+    内容 ID，与本地 amd64 镜像 ID 永远不等，出现「检测有更新、升级说最新」的
+    自相矛盾（lucky v3.8.1）。这里把常见别名归一化到 OCI 架构名。
+    """
     global _daemon_platform
     if _daemon_platform:
         return _daemon_platform
     plat = {"os": "linux", "architecture": "amd64"}
+    # Docker info / uname 架构名 -> OCI manifest 架构名
+    arch_alias = {
+        "x86_64": "amd64", "x86-64": "amd64", "amd64": "amd64",
+        "aarch64": "arm64", "arm64": "arm64",
+        "armv7l": "arm", "armv6l": "arm", "armhf": "arm", "arm": "arm",
+        "i386": "386", "i686": "386", "386": "386", "x86": "386",
+    }
     try:
         st, info = dkr_json("GET", "/info", timeout=8)
         if st == 200 and isinstance(info, dict):
-            if info.get("Architecture"):
-                plat["architecture"] = info["Architecture"]
             if info.get("OSType"):
-                plat["os"] = info["OSType"]
+                plat["os"] = str(info["OSType"]).lower().strip()
+            if info.get("Architecture"):
+                raw = str(info["Architecture"]).lower().strip()
+                plat["architecture"] = arch_alias.get(raw, raw)
     except Exception:
         pass
     _daemon_platform = plat
@@ -596,6 +623,15 @@ def registry_remote_content_id(image, proxy, hub_token="", platform=None):
             chosen = next((e for e in man["manifests"]
                            if (e.get("platform") or {}).get("os") == plat.get("os")
                            and (e.get("platform") or {}).get("architecture") == plat.get("architecture")), None)
+            if not chosen:
+                # 1.0.44 治本：精确匹配失败时不能直接取列表首位（多架构清单首位常是
+                # 386），否则探测拿错架构的内容 ID → 误报有更新。按主流架构优先兜底。
+                for pref in ("amd64", "arm64", "arm", "386"):
+                    chosen = next((e for e in man["manifests"]
+                                   if (e.get("platform") or {}).get("os") == plat.get("os")
+                                   and (e.get("platform") or {}).get("architecture") == pref), None)
+                    if chosen:
+                        break
             if not chosen:
                 chosen = next((e for e in man["manifests"]
                                if (e.get("platform") or {}).get("os") == "linux"), None)
@@ -1235,6 +1271,9 @@ def build_containers():
             "iconAuto": icon_auto(name, c.get("Image", "")),
             # 1.0.26：标记「运行本面板的容器自己」，前端据此显示本体徽标 + 禁用危险操作
             "isSelf": is_self(cid, name),
+            # 1.0.44：升级/检查进行中标记，前端据此把按钮锁成「升级中…」/「检查中…」
+            "upgrading": cid in _upgrading,
+            "checking": cid in _checking,
         })
     # 并发补采网络模式与 ExposedPorts（host 网络容器靠它显示端口）
     if out:
@@ -1332,8 +1371,8 @@ def local_image_id(image):
     return (idata or {}).get("Id", "") if ist == 200 else ""
 
 
-def check_update(cid):
-    """只检查、绝不重建。仓库不可达时仍会比较本地同名 tag 的镜像 ID，
+def _do_check_update(cid):
+    """只检查、绝不重建（由 check_update 加 per-container 锁后调用）。仓库不可达时仍会比较本地同名 tag 的镜像 ID，
     因此用镜像加速源手动 pull + tag 后，这里一样能识别出「有新镜像」。
     1.0.20：image 经 resolve_image_ref 还原为 repo:tag（Compose 重建过的容器
     Config.Image 是 sha256: 摘要，直接 pull 会失败且前端显示不出版本号），
@@ -1345,11 +1384,39 @@ def check_update(cid):
     old_id = ins.get("Image", "")
     image = resolve_image_ref(raw_image) or raw_image
     repo, tag = split_image(image)
-    online, pull_err = pull_if_possible(image)
-    new_id = local_image_id(image)
-    has = bool(new_id and old_id and new_id != old_id)
+    name = (ins.get("Name") or "").lstrip("/")
+
+    # 1.0.44 治本：手动「检查更新」必须与全局扫描同口径。
+    # 旧实现直接 pull_if_possible（Docker daemon 走加速源，不带面板代理），
+    # 于是出现「扫描判有更新、手动检查却报仓库不可达」的自相矛盾（lucky v3.8.1）。
+    # 现在复用扫描引擎 probe_image_once：摘要模式读远端内容 ID（走面板代理/token），
+    # 只有摘要不可用才回退 pull；has 判定与 scan_all_updates 完全一致。
+    cfg = load_config()
+    proxy = (cfg.get("registryProxy") or "").strip()
+    use_digest = _net_mode in ("digest-proxy", "digest-direct")
+    hub_token = ""
+    platform = None
+    if use_digest:
+        reg, repo_full, _ = _registry_target(image)
+        if reg == "registry-1.docker.io":
+            hub_token = _hub_token(proxy, [repo_full])
+        platform = _daemon_platform_info()
+    probe = probe_image_once(image, proxy, use_digest, hub_token, platform)
+
+    latest_id = probe.get("latestId") or ""
+    online = bool(probe.get("online"))
+    pull_err = probe.get("pullError") or ""
+    # 容器绑定 ID 优先用 inspect 的 Image（老 daemon 也可靠），与扫描 _bound_image_id 同口径
+    bound = _bound_image_id(cid, old_id)
+    has = bool(bound and latest_id and bound != latest_id)
+
+    # 有更新时：远端 ID 即 latestId；无更新时展示容器绑定 ID 作为「当前」。
+    new_id = latest_id or bound
     if has:
-        msg = "发现新镜像，可点「升级」重建"
+        # 1.0.26 自我保护：本体禁止面板内升级（会自断且回滚依赖自身进程）。
+        # 因此本体的「发现新版本」提示必须指向正确升级路径，否则用户会去点被禁用的「升级」。
+        msg = ("发现新版本，请用 NAS 部署脚本升级（本体不支持面板内升级）"
+               if is_self(cid, name) else "发现新镜像，可点「升级」重建")
     elif online:
         msg = "已是最新版本"
     else:
@@ -1357,15 +1424,48 @@ def check_update(cid):
     return {
         "ok": True, "image": image,
         "repo": repo, "tag": tag,
-        "oldId": old_id[:19], "newId": new_id[:19],
+        "oldId": (bound or old_id)[:19], "newId": new_id[:19],
         "hasUpdate": has, "online": online, "pullError": pull_err,
         "message": msg,
+        "netMode": probe.get("mode") or _net_mode,
+        "checkedAt": probe.get("checkedAt") or time.time(),
     }
 
 
-def upgrade(cid):
-    """手动触发：pull 新镜像 -> 备份配置 -> 停旧容器 -> 用原配置建同名新容器 -> 启动。
-    旧容器重命名为 <name>-backup-<ts> 并保留（停止状态），失败自动回滚。
+def check_update(cid):
+    """1.0.44：带 per-container 锁的检查入口，与 upgrade() 同一套防连点语义。
+
+    检查更新在 pull 回退模式下同样会阻塞几十秒，旧版仅靠前端按钮短暂 disabled，
+    刷新 DOM / 连点 / 脚本调用都能绕开，导致重复探测与缓存互相覆盖。这里：
+      · 同一 cid 已有检查在途 → {ok:false, code:BUSY}，前端专门 toast；
+      · 写 _checking 状态，build_containers 注入 checking 字段，
+        页面自动刷新后按钮仍保持「检查中…」禁用；
+      · per-cid 锁串行，finally 必清理，异常也不卡死。
+    """
+    with _check_lock:
+        if cid in _checking:
+            started = _checking[cid].get("startedAt", 0)
+            return {"ok": False, "code": "BUSY",
+                    "error": "该容器正在检查更新中，请勿重复点击（已运行 %.0f 秒）" % (time.time() - started)}
+        _checking[cid] = {"name": cid[:12], "startedAt": time.time(), "phase": "探测中"}
+        lock = _check_locks.setdefault(cid, threading.Lock())
+    acquired = lock.acquire(blocking=False)
+    if not acquired:
+        with _check_lock:
+            _checking.pop(cid, None)
+        return {"ok": False, "code": "BUSY", "error": "该容器正在检查更新中，请勿重复点击"}
+    try:
+        return _do_check_update(cid)
+    except Exception as ex:
+        return {"ok": False, "error": "检查异常：" + str(ex)[:200]}
+    finally:
+        lock.release()
+        with _check_lock:
+            _checking.pop(cid, None)
+
+
+def _do_upgrade(cid):
+    """升级的实际实现（由 upgrade() 加 per-container 锁后调用）。
     1.0.20：image 的 Config.Image 若是 sha256: 摘要（Compose 重建常见），
     先经 resolve_image_ref 还原 repo:tag 再 pull，否则 /images/create 会 404。"""
     st, ins = dkr_json("GET", "/containers/%s/json" % cid, timeout=15)
@@ -1475,6 +1575,42 @@ def upgrade(cid):
         "message": "升级完成，旧容器已保留为 %s（停止状态）" % backup_name,
         "newId": new_cid[:12], "backup": backup_name, "configBackup": os.path.basename(backup_file),
     }
+
+
+def upgrade(cid):
+    """1.0.44：带 per-container 锁的升级入口。
+
+    upgrade 是同步阻塞几十秒的操作（pull + 停 + 重建），若不加锁，用户连点两下
+    会让两次请求同时进入 stop/rename/create，第二次作用在已被第一次改名的容器上，
+    报「改名失败」并回滚 —— 表现就是「要点好几次才成功」。这里：
+      · 用 _upgrade_lock 保护状态表，同一 cid 已有进行中任务时直接返回
+        {ok:false, code:BUSY}，前端据此保持「升级中…」禁用态；
+      · 把进行中状态写入 _upgrading，build_containers 注入 upgrading 字段，
+        DOM 重建后按钮仍禁用；
+      · 用 per-cid 线程锁串行化（try_acquire 非阻塞），finally 必清理状态。
+    """
+    with _upgrade_lock:
+        if cid in _upgrading:
+            started = _upgrading[cid].get("startedAt", 0)
+            return {"ok": False, "code": "BUSY",
+                    "error": "该容器正在升级中，请勿重复点击（已运行 %.0f 秒）" % (time.time() - started)}
+        # 立即占位，防止并发第二个请求挤进来
+        _upgrading[cid] = {"name": cid[:12], "startedAt": time.time(), "phase": "准备中"}
+        # 每个 cid 一把可重入锁：同 cid 串行，不同 cid 并行
+        lock = _upgrade_locks.setdefault(cid, threading.Lock())
+    acquired = lock.acquire(blocking=False)
+    if not acquired:
+        with _upgrade_lock:
+            _upgrading.pop(cid, None)
+        return {"ok": False, "code": "BUSY", "error": "该容器正在升级中，请勿重复点击"}
+    try:
+        return _do_upgrade(cid)
+    except Exception as ex:
+        return {"ok": False, "error": "升级异常：" + str(ex)[:200]}
+    finally:
+        lock.release()
+        with _upgrade_lock:
+            _upgrading.pop(cid, None)
 
 
 # ---------------------------------------------------------------- config

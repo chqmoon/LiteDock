@@ -916,12 +916,18 @@
       if (paused) ops = '<button class="op primary" data-act="unpause" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '">恢复</button>';
     }
     ops += '<button class="op" data-act="logs" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '">日志</button>' +
-           '<button class="op" data-act="check" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '">检查更新</button>' +
-           /* 1.0.24：Compose 项目内子容器不提供单容器「升级」——逐个重建会破坏
-              项目依赖与版本一致性，正确姿势是用项目卡整体启停 + CS3 改 compose。
-              1.0.26：本体容器同样不提供升级（由部署脚本负责）。 */
-           (!inProject && !isSelf ?
-             '<button class="op danger" data-act="upgrade" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '">升级</button>' : '');
+           (c.checking
+             ? '<button class="op" disabled title="该容器正在检查更新中">检查中…</button>'
+             : '<button class="op" data-act="check" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '">检查更新</button>') +
+           /* 1.0.44：Compose 项目内子容器重新开放单容器升级——与 APP 端口径一致。
+              旧版（1.0.24）隐藏按钮是为避免项目版本不一致，但用户看到「可更新」却
+              无处升级更困惑。现改为保留入口 + 点击时给项目成员显著警告（见 act 的
+              upgrade 分支），由用户自行判断。1.0.26：本体容器仍不提供升级。 */
+           (!isSelf ?
+             '<button class="op danger" data-act="upgrade" data-id="' + esc(c.id) + '" data-name="' + esc(c.name) + '"' +
+             (inProject && c.project ? ' data-inproject="1" data-proj="' + esc(c.project) + '"' : '') +
+             (c.upgrading ? ' disabled title="升级进行中"' : '') +
+             '>' + (c.upgrading ? '升级中…' : '升级') + '</button>' : '');
     var cbg = (state.config.cardBackgrounds || {})[c.name] || {};
     /* 1.0.33 主题模式：卡片背景图由主题接管（配置保留，切回自定义模式原样恢复） */
     var hasBg = !!cbg.image && !themeMode();
@@ -1065,7 +1071,7 @@
     $("#modalMask").classList.remove("show");
   }
 
-  function act(action, id, name, btn) {
+  function act(action, id, name, btn, ds) {
     /* 1.0.26 自我保护：前端兜底（后端亦有拦截）。本体容器的危险操作一律拒绝。 */
     if (["stop", "restart", "pause", "upgrade"].indexOf(action) >= 0) {
       var selfContainer = (state.data && state.data.containers || []).some(function (x) {
@@ -1087,14 +1093,27 @@
       return;
     }
     if (action === "upgrade") {
-      if (!confirm("确定升级并重建容器「" + name + "」？\n\n· 会先拉取最新镜像\n· 旧版本自动改名备份并从面板隐藏，需要时可在「设置 → 备份」一键回退或彻底删除\n· 端口、挂载、环境变量、网络全部沿用原配置\n· 此操作会短暂中断该容器服务\n\n建议先对重要容器确认配置无误。")) return;
+      var projWarn = (ds && ds.inproject === "1" && ds.proj)
+        ? "\n\n⚠ 该容器属于 Compose 项目「" + ds.proj + "」：逐个升级可能造成项目内版本不一致，" +
+          "建议优先用 NAS 上 compose 整体更新。确定仍要单独升级吗？"
+        : "";
+      if (!confirm("确定升级并重建容器「" + name + "」？\n\n· 会先拉取最新镜像\n· 旧版本自动改名备份并从面板隐藏，需要时可在「设置 → 备份」一键回退或彻底删除\n· 端口、挂载、环境变量、网络全部沿用原配置\n· 此操作会短暂中断该容器服务" + projWarn + "\n\n建议先对重要容器确认配置无误。")) return;
     }
-    if (action === "check") toast("正在拉取镜像并检查更新，可能需要几十秒…");
-    if (btn) { btn.disabled = true; btn.textContent = "…"; }
+    if (action === "check") toast("正在检查更新，可能需要几十秒…");
+    /* 1.0.44：升级/检查都是几十秒的阻塞操作，按钮立即给出明确「升级中…」/
+       「检查中…」文字；后端同款 per-container 锁，重复点击被 BUSY 挡回。 */
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = action === "upgrade" ? "升级中…" : action === "check" ? "检查中…" : "…";
+    }
     api("/api/container/" + encodeURIComponent(id) + "/" + action, { method: "POST" })
       .then(function (r) {
         if (r && r.code === "NEED_AUTH") { onNeedAuth(); return; }
-        if (!r.ok) { toast(r.error || "操作失败", "err"); return; }
+        if (!r.ok) {
+          if (r && r.code === "BUSY") toast(r.error || (action === "upgrade" ? "该容器正在升级中，请勿重复点击" : "该容器正在检查更新中，请勿重复点击"), "err");
+          else toast(r.error || "操作失败", "err");
+          return;
+        }
         if (action === "check") {
           state.updates[name] = !!r.hasUpdate;
           /* 1.0.20：显示具体镜像版本号。后端把 Compose 容器的 sha256: 摘要反查回
@@ -1106,9 +1125,9 @@
           function shortId(s) { return String(s || "").replace(/^sha256:/, "").slice(0, 10); }
           var curId = shortId(r.oldId);
           var newId = shortId(r.newId);
-          var ver = "当前 " + tag + (curId ? " (" + curId + ")" : "");
-          if (r.hasUpdate) ver += " → 最新 " + tag + (newId ? " (" + newId + ")" : "");
-          else if (curId && newId && curId !== newId) ver += " → " + newId;
+          var ver = "当前 " + tag + (curId ? " (ID " + curId + ")" : "");
+          if (r.hasUpdate) ver += " → 最新 " + tag + (newId ? " (ID " + newId + ")" : "");
+          else if (curId && newId && curId !== newId) ver += " → ID " + newId;
           toast("「" + name + "」" + img + "\n" + (r.message || (r.hasUpdate ? "有新镜像" : "已是最新")) + " · " + ver,
             r.hasUpdate ? "ok" : "ok");
         } else if (action === "upgrade") {
@@ -1120,7 +1139,14 @@
         return load(true);
       })
       .catch(function (e) { toast("请求失败：" + e, "err"); })
-      .then(function () { if (btn) { btn.disabled = false; } });
+      .then(function () {
+        /* DOM 可能已被 load() 重建：仍在文档中才复原，否则以重渲染的 c.upgrading 为准 */
+        if (btn && btn.isConnected !== false) {
+          btn.disabled = false;
+          if (action === "upgrade") btn.textContent = "升级";
+          else if (action === "check") btn.textContent = "检查更新";
+        }
+      });
   }
 
   /* 1.0.24：项目整体启动/停止/重启。后端按 depends_on 拓扑排序，逐个执行。 */
@@ -1403,6 +1429,12 @@
         statusTxt = chkAt;
       }
       body.innerHTML =
+        /* 1.0.44：更新须知——升级是破坏性操作（重建容器），把「稳定优先、先查日志、
+           备份数据、大版本谨慎」的原则放在板块最上方，提醒用户不必盲目追新。 */
+        '<div class="sec"><div class="notice-tip">' +
+          '<b>更新须知</b>' +
+          '<p>建议定期检查镜像更新，不必盲目追新，Docker 稳定运行才是第一原则。升级前请查看更新日志，确认版本兼容性，并备份重要数据。涉及重大版本更新时，建议谨慎操作，避免影响现有服务的正常运行。</p>' +
+        '</div></div>' +
         '<div class="sec"><h3>检测状态</h3>' +
           '<div class="row-card">' +
             '<div class="kv"><span>可更新</span><b id="updAvail">' + (us.available || 0) + ' 个容器</b></div>' +
@@ -1490,7 +1522,7 @@
     var pa = t.closest("[data-pact]");
     if (pa) return projectAct(pa.dataset.pact, pa.dataset.proj, pa);
     var op = t.closest("[data-act]");
-    if (op) return act(op.dataset.act, op.dataset.id, op.dataset.name, op);
+    if (op) return act(op.dataset.act, op.dataset.id, op.dataset.name, op, op.dataset);
     /* 1.0.43：项目折叠卡上的「↻ N 个可更新」——展开项目并滚动定位到第一个可更新容器 */
     var gu = t.closest && t.closest("[data-goupdate]");
     if (gu) {
